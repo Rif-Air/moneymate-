@@ -4,22 +4,16 @@
   "description": "Offline-first personal finance management and wealth tracker",
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "./icon-192.png?v=2",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any maskable"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./icon-512.png?v=2",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any maskable"
-    },
-    {
-      "src": "./icon.svg",
-      "type": "image/svg+xml",
-      "sizes": "any",
-      "purpose": "any"
     }
   ],
   "start_url": "./",

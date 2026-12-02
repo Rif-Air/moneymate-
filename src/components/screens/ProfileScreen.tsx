@@ -3,7 +3,7 @@ import { useFinance } from '../../context/FinanceContext';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { BrandLogo, CUSTOM_LOGO_KEY } from '../ui/BrandLogo';
+import { Modal } from '../ui/Modal';
 import {
   ShieldCheck,
   Download,
@@ -16,7 +16,10 @@ import {
   ArrowUpCircle,
   Sparkles,
   Smartphone,
-  Upload,
+  ZoomIn,
+  ZoomOut,
+  Move,
+  RotateCcw,
 } from 'lucide-react';
 import {
   APP_VERSION,
@@ -33,36 +36,8 @@ interface RemoteVersionInfo {
   builtAt?: string;
 }
 
-/**
- * Crops and compresses an uploaded image file cleanly to a square Data URL on canvas
- * so profile images sync quickly across Phone & Laptop without bloating storage.
- */
-function compressSquareImage(file: File, size = 256, mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg'): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas unavailable'));
-
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-
-        resolve(canvas.toDataURL(mimeType, mimeType === 'image/jpeg' ? 0.85 : undefined));
-      };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
-}
+const CROP_VIEW_SIZE = 240;
+const OUTPUT_SIZE = 256;
 
 export const ProfileScreen: React.FC = () => {
   const {
@@ -78,10 +53,17 @@ export const ProfileScreen: React.FC = () => {
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [isSaved, setIsSaved] = useState(false);
-  const [hasCustomLogo, setHasCustomLogo] = useState(() => !!localStorage.getItem(CUSTOM_LOGO_KEY));
 
   const profileInputRef = useRef<HTMLInputElement>(null);
-  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  // Interactive Profile Photo Cropper State
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [rawImageSrc, setRawImageSrc] = useState<string>('');
+  const [imgDimensions, setImgDimensions] = useState<{ w: number; h: number }>({ w: 1, h: 1 });
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number } | null>(null);
 
   // Version Update Check State
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -121,42 +103,102 @@ export const ProfileScreen: React.FC = () => {
 
   const hasNewerVersion = !!(remoteVersion && remoteVersion.version && remoteVersion.version !== APP_VERSION);
 
-  const handleProfileImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    try {
-      const compressed = await compressSquareImage(file, 256, 'image/jpeg');
-      await updateUser({ profile_image: compressed });
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        setImgDimensions({ w: img.width, h: img.height });
+        setRawImageSrc(src);
+        setZoom(1);
+        // Default slight upward framing bias for portraits so face stays centered
+        setOffset({ x: 0, y: 0 });
+        setCropModalOpen(true);
+      };
+      img.onerror = () => alert('Please select a valid image file (JPG, PNG, WebP).');
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  // Compute rendered cover dimensions inside the 240x240 circle at current zoom
+  const baseScale = Math.max(CROP_VIEW_SIZE / imgDimensions.w, CROP_VIEW_SIZE / imgDimensions.h);
+  const effectiveScale = baseScale * zoom;
+  const renderedW = imgDimensions.w * effectiveScale;
+  const renderedH = imgDimensions.h * effectiveScale;
+
+  // Clamp offset so image always covers the circular viewport with no empty gaps
+  const clampOffset = (x: number, y: number, currentZoom = zoom) => {
+    const sc = baseScale * currentZoom;
+    const rw = imgDimensions.w * sc;
+    const rh = imgDimensions.h * sc;
+    const maxOffsetX = Math.max(0, (rw - CROP_VIEW_SIZE) / 2);
+    const maxOffsetY = Math.max(0, (rh - CROP_VIEW_SIZE) / 2);
+    return {
+      x: Math.min(maxOffsetX, Math.max(-maxOffsetX, x)),
+      y: Math.min(maxOffsetY, Math.max(-maxOffsetY, y)),
+    };
+  };
+
+  const handlePointerDown = (clientX: number, clientY: number) => {
+    setIsDragging(true);
+    dragStartRef.current = { x: clientX, y: clientY, origX: offset.x, origY: offset.y };
+  };
+
+  const handlePointerMove = (clientX: number, clientY: number) => {
+    if (!isDragging || !dragStartRef.current) return;
+    const dx = clientX - dragStartRef.current.x;
+    const dy = clientY - dragStartRef.current.y;
+    setOffset(clampOffset(dragStartRef.current.origX + dx, dragStartRef.current.origY + dy));
+  };
+
+  const handlePointerUp = () => {
+    setIsDragging(false);
+    dragStartRef.current = null;
+  };
+
+  const handleZoomChange = (newZoom: number) => {
+    const clampedZoom = Math.min(3, Math.max(1, newZoom));
+    setZoom(clampedZoom);
+    setOffset(prev => clampOffset(prev.x, prev.y, clampedZoom));
+  };
+
+  const handleSaveCroppedPhoto = () => {
+    if (!rawImageSrc) return;
+    const img = new Image();
+    img.onload = async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = OUTPUT_SIZE;
+      canvas.height = OUTPUT_SIZE;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const ratio = OUTPUT_SIZE / CROP_VIEW_SIZE;
+      const drawW = renderedW * ratio;
+      const drawH = renderedH * ratio;
+      const drawX = (OUTPUT_SIZE - drawW) / 2 + offset.x * ratio;
+      const drawY = (OUTPUT_SIZE - drawH) / 2 + offset.y * ratio;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      await updateUser({ profile_image: dataUrl });
+      setCropModalOpen(false);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2000);
-    } catch {
-      alert('Please select a valid image file (JPG, PNG, WebP).');
-    }
-    e.target.value = '';
+    };
+    img.src = rawImageSrc;
   };
 
   const handleRemoveProfileImage = async () => {
     await updateUser({ profile_image: '' });
-  };
-
-  const handleCustomLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const compressed = await compressSquareImage(file, 256, 'image/png');
-      localStorage.setItem(CUSTOM_LOGO_KEY, compressed);
-      setHasCustomLogo(true);
-      window.dispatchEvent(new Event('mm-logo-updated'));
-    } catch {
-      alert('Please select a valid image file for your logo.');
-    }
-    e.target.value = '';
-  };
-
-  const handleResetLogo = () => {
-    localStorage.removeItem(CUSTOM_LOGO_KEY);
-    setHasCustomLogo(false);
-    window.dispatchEvent(new Event('mm-logo-updated'));
   };
 
   const handlePwaUpdateAndReload = async () => {
@@ -190,12 +232,16 @@ export const ProfileScreen: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 lg:pb-12 max-w-3xl mx-auto">
-      {/* User Hero Card with Customizable Profile Photo */}
+      {/* User Hero Card with Interactive Profile Photo */}
       <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-emerald-800 to-brand-primary text-white flex flex-col sm:flex-row items-center gap-5 shadow-card text-center sm:text-left relative overflow-hidden hero-shine">
         <div className="relative group shrink-0">
           <div className="w-24 h-24 rounded-full bg-white text-brand-primary flex items-center justify-center font-black text-3xl shadow-md ring-4 ring-emerald-400/40 overflow-hidden">
             {user.profile_image ? (
-              <img src={user.profile_image} alt={user.name} className="w-full h-full object-cover" />
+              <img
+                src={user.profile_image}
+                alt={user.name}
+                className="w-full h-full object-cover object-center"
+              />
             ) : user.name ? (
               user.name.charAt(0).toUpperCase()
             ) : (
@@ -207,7 +253,7 @@ export const ProfileScreen: React.FC = () => {
             type="button"
             onClick={() => profileInputRef.current?.click()}
             className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-white text-brand-primary shadow-md flex items-center justify-center hover:scale-110 transition-transform ring-2 ring-brand-primary"
-            title="Change Profile Picture"
+            title="Upload & Adjust Profile Photo"
           >
             <Camera size={15} />
           </button>
@@ -216,7 +262,7 @@ export const ProfileScreen: React.FC = () => {
             ref={profileInputRef}
             type="file"
             accept="image/*"
-            onChange={handleProfileImageChange}
+            onChange={handleFileSelected}
             className="hidden"
           />
         </div>
@@ -232,7 +278,7 @@ export const ProfileScreen: React.FC = () => {
               className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center gap-1.5 transition-colors"
             >
               <Camera size={12} />
-              <span>{user.profile_image ? 'Change Photo' : 'Add Profile Photo'}</span>
+              <span>{user.profile_image ? 'Change / Adjust Photo' : 'Add Profile Photo'}</span>
             </button>
 
             {user.profile_image && (
@@ -253,7 +299,7 @@ export const ProfileScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* App Version & Updates Section (Requested: dedicated Version Update & Download section in Profile) */}
+      {/* App Version & Updates Section */}
       <Card className="p-6 space-y-4 border-brand-mintDark/70">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -362,44 +408,6 @@ export const ProfileScreen: React.FC = () => {
         </form>
       </Card>
 
-      {/* Custom Brand Logo Section */}
-      <Card className="p-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <BrandLogo className="w-12 h-12 shadow-sm shrink-0" />
-            <div>
-              <h3 className="text-sm font-bold text-brand-dark">Customize App Logo</h3>
-              <p className="text-xs text-brand-muted mt-0.5">
-                Using your custom MoneyMate emblem. Upload your own image anytime or reset to default.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleCustomLogoUpload}
-              className="hidden"
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => logoInputRef.current?.click()}
-              leftIcon={<Upload size={14} />}
-            >
-              Change Logo
-            </Button>
-            {hasCustomLogo && (
-              <Button variant="outline" size="sm" onClick={handleResetLogo}>
-                Reset
-              </Button>
-            )}
-          </div>
-        </div>
-      </Card>
-
       {/* Quick Security & Data Actions */}
       <Card className="p-6 divide-y divide-brand-border/60">
         <div className="flex items-center justify-between py-3">
@@ -441,6 +449,127 @@ export const ProfileScreen: React.FC = () => {
       >
         Sign Out
       </Button>
+
+      {/* Interactive Face-Framing Profile Photo Crop Modal */}
+      {cropModalOpen && (
+        <Modal
+          isOpen={cropModalOpen}
+          onClose={() => setCropModalOpen(false)}
+          title="Adjust Profile Photo"
+          subtitle="Drag & zoom so your face is centered cleanly"
+          maxWidth="sm"
+        >
+          <div className="space-y-5">
+            {/* Circular Interactive Viewport */}
+            <div className="flex flex-col items-center">
+              <div
+                className="relative rounded-full overflow-hidden border-4 border-brand-primary shadow-card bg-gray-100 select-none touch-none cursor-grab active:cursor-grabbing"
+                style={{ width: CROP_VIEW_SIZE, height: CROP_VIEW_SIZE }}
+                onMouseDown={e => handlePointerDown(e.clientX, e.clientY)}
+                onMouseMove={e => handlePointerMove(e.clientX, e.clientY)}
+                onMouseUp={handlePointerUp}
+                onMouseLeave={handlePointerUp}
+                onTouchStart={e => {
+                  if (e.touches[0]) handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+                }}
+                onTouchMove={e => {
+                  if (e.touches[0]) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }}
+                onTouchEnd={handlePointerUp}
+              >
+                <img
+                  src={rawImageSrc}
+                  alt="Crop preview"
+                  draggable={false}
+                  style={{
+                    width: renderedW,
+                    height: renderedH,
+                    maxWidth: 'none',
+                    maxHeight: 'none',
+                    position: 'absolute',
+                    left: '50%',
+                    top: '50%',
+                    transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+                  }}
+                />
+                {/* Subtle framing guide */}
+                <div className="absolute inset-3 rounded-full border border-dashed border-white/50 pointer-events-none" />
+              </div>
+
+              <p className="text-[11px] text-brand-muted mt-2.5 flex items-center gap-1">
+                <Move size={12} /> Drag image to center your face
+              </p>
+            </div>
+
+            {/* Zoom Controls */}
+            <div className="space-y-2 bg-gray-50 p-3.5 rounded-2xl border border-brand-border">
+              <div className="flex items-center justify-between text-xs font-bold text-brand-dark">
+                <span>Zoom</span>
+                <span className="font-mono text-brand-primary">{zoom.toFixed(1)}x</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleZoomChange(zoom - 0.15)}
+                  className="p-1.5 rounded-lg bg-white border border-brand-border text-brand-dark hover:bg-gray-100"
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={zoom}
+                  onChange={e => handleZoomChange(parseFloat(e.target.value))}
+                  className="flex-1 accent-brand-primary cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleZoomChange(zoom + 0.15)}
+                  className="p-1.5 rounded-lg bg-white border border-brand-border text-brand-dark hover:bg-gray-100"
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setOffset({ x: 0, y: 0 });
+                  }}
+                  className="p-1.5 rounded-lg bg-white border border-brand-border text-brand-muted hover:text-brand-dark"
+                  title="Reset"
+                >
+                  <RotateCcw size={14} />
+                </button>
+              </div>
+            </div>
+
+            {/* Save / Cancel */}
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                onClick={() => setCropModalOpen(false)}
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={handleSaveCroppedPhoto}
+                className="flex-1"
+                leftIcon={<CheckCircle2 size={16} />}
+              >
+                Save Photo
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

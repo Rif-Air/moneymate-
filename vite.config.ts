@@ -36,7 +36,7 @@ function offlinePwaPlugin(base: string): Plugin {
         builtAt: new Date().toISOString(),
         apkUrl: 'https://github.com/Rif-Air/moneymate-/releases/latest/download/MoneyMate.apk',
         releasePage: 'https://github.com/Rif-Air/moneymate-/releases/latest',
-        notes: 'Custom brand logo, profile photo sync, animated balance chart & in-app updater',
+        notes: 'Official MoneyMate app icon for Phone & Laptop, interactive face-crop profile photo, and full-data AI Assistant',
       };
 
       this.emitFile({
@@ -90,7 +90,7 @@ self.addEventListener('fetch', (event) => {
 
   // Cache-first for all app JS/CSS/icons/manifest so offline load is instant
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(event.request).then((networkRes) => {
         if (networkRes && networkRes.status === 200) {
