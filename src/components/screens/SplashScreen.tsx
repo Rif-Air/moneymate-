@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useFinance } from '../../context/FinanceContext';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const SplashScreen: React.FC = () => {
   const { setCurrentScreen, isAuthenticated } = useFinance();
@@ -30,19 +31,7 @@ export const SplashScreen: React.FC = () => {
 
       {/* Brand Icon & Name */}
       <div className="flex flex-col items-center text-center animate-in zoom-in-95 duration-500">
-        <div className="w-20 h-20 md:w-24 md:h-24 rounded-3xl bg-brand-primary flex items-center justify-center text-white shadow-premium mb-6 ring-8 ring-brand-mint">
-          <svg
-            className="w-10 h-10 md:w-12 md:h-12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-          </svg>
-        </div>
+        <BrandLogo className="w-20 h-20 md:w-24 md:h-24 rounded-3xl shadow-premium mb-6 ring-8 ring-brand-mint animate-float-slow" />
 
         <h1 className="text-3xl md:text-4xl font-black text-brand-dark tracking-tight">
           Money<span className="text-brand-primary">Mate</span>

@@ -196,7 +196,13 @@ export const Header: React.FC = () => {
             className="flex items-center gap-2 p-1 rounded-xl hover:bg-white hover:shadow-soft border border-transparent hover:border-brand-border transition-all"
           >
             <div className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-brand-mintDark bg-brand-primary text-white flex items-center justify-center font-bold text-xs">
-              {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+              {user.profile_image ? (
+                <img src={user.profile_image} alt={user.name} className="w-full h-full object-cover" />
+              ) : user.name ? (
+                user.name.charAt(0).toUpperCase()
+              ) : (
+                'U'
+              )}
             </div>
             <div className="text-left hidden xl:block">
               <span className="text-xs font-bold text-brand-dark block leading-none">{user.name}</span>

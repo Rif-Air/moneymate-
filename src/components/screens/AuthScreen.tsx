@@ -13,6 +13,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import { getSupabaseConfig, saveSupabaseConfig } from '../../lib/supabase';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const AuthScreen: React.FC = () => {
   const {
@@ -110,11 +111,7 @@ export const AuthScreen: React.FC = () => {
       <div className="w-full max-w-md bg-white rounded-3xl border border-brand-border/80 shadow-modal p-6 md:p-8">
         {/* Brand Header */}
         <div className="text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-brand-primary mx-auto flex items-center justify-center text-white shadow-md shadow-brand-primary/20 mb-3">
-            <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </div>
+          <BrandLogo className="w-16 h-16 mx-auto shadow-md shadow-brand-primary/20 mb-3 animate-float-slow" />
           <h2 className="text-2xl font-black text-brand-dark tracking-tight">
             {mode === 'signin' ? 'Sign In to MoneyMate' : 'Create Your Account'}
           </h2>

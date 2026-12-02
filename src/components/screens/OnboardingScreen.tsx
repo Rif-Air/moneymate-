@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { Button } from '../ui/Button';
 import { ArrowRight, ChevronRight, PieChart, ShieldCheck, TrendingUp } from 'lucide-react';
+import { BrandLogo } from '../ui/BrandLogo';
 
 export const OnboardingScreen: React.FC = () => {
   const { setCurrentScreen } = useFinance();
@@ -54,11 +55,7 @@ export const OnboardingScreen: React.FC = () => {
       {/* Top Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-brand-primary flex items-center justify-center text-white">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </div>
+          <BrandLogo className="w-8 h-8 rounded-xl" />
           <span className="font-extrabold text-brand-dark tracking-tight">MoneyMate</span>
         </div>
         <button

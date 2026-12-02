@@ -1,11 +1,13 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'fs';
 
 const basePath = process.env.VITE_BASE_PATH || '/';
+const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
 /**
- * Generates a production Service Worker (dist/sw.js) that precaches all built
- * JS, CSS, HTML, and PWA icon assets so MoneyMate works 100% offline.
+ * Generates a production Service Worker (dist/sw.js) and version.json
+ * so MoneyMate works 100% offline and supports in-app version update checks.
  */
 function offlinePwaPlugin(base: string): Plugin {
   const prefix = base.endsWith('/') ? base : `${base}/`;
@@ -17,6 +19,7 @@ function offlinePwaPlugin(base: string): Plugin {
         prefix,
         `${prefix}index.html`,
         `${prefix}manifest.json`,
+        `${prefix}logo.png`,
         `${prefix}icon-192.png`,
         `${prefix}icon-512.png`,
         `${prefix}icon.svg`,
@@ -27,6 +30,20 @@ function offlinePwaPlugin(base: string): Plugin {
           precacheUrls.add(`${prefix}${fileName.replace(/^\/+/, '')}`);
         }
       }
+
+      const versionMeta = {
+        version: pkg.version,
+        builtAt: new Date().toISOString(),
+        apkUrl: 'https://github.com/Rif-Air/moneymate-/releases/latest/download/MoneyMate.apk',
+        releasePage: 'https://github.com/Rif-Air/moneymate-/releases/latest',
+        notes: 'Custom brand logo, profile photo sync, animated balance chart & in-app updater',
+      };
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(versionMeta, null, 2),
+      });
 
       const cacheVersion = `moneymate-offline-${Date.now()}`;
       const swSource = `// MoneyMate Production Offline Service Worker

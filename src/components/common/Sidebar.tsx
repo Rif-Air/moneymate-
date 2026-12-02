@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ScreenType, useFinance } from '../../context/FinanceContext';
 import { cn } from '../../utils/formatters';
+import { BrandLogo } from '../ui/BrandLogo';
 
 interface NavItem {
   id: ScreenType;
@@ -59,19 +60,7 @@ export const Sidebar: React.FC = () => {
       {/* Brand Logo Header */}
       <div className="p-6 pb-5 border-b border-brand-border/60">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-brand-primary flex items-center justify-center text-white shadow-md shadow-brand-primary/20">
-            <svg
-              className="w-6 h-6"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </div>
+          <BrandLogo className="w-10 h-10 shadow-md shadow-brand-primary/20 shrink-0" />
           <div>
             <span className="text-xl font-black text-brand-dark tracking-tight block leading-tight">
               Money<span className="text-brand-primary">Mate</span>

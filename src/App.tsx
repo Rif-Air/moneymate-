@@ -84,7 +84,9 @@ const MainLayout: React.FC = () => {
         <Header />
 
         <main className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full">
-          {renderActiveScreen()}
+          <div key={currentScreen} className="animate-page-enter">
+            {renderActiveScreen()}
+          </div>
         </main>
 
         {/* Mobile Sticky Bottom Nav */}
