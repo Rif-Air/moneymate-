@@ -108,16 +108,27 @@ export async function syncUserProfile(userId: string): Promise<void> {
 
   if (error) return;
 
+  const stripSync = (u: DBUser) => {
+    const { sync_status: _ignored, ...clean } = u;
+    return clean;
+  };
+
   if (!remoteProfile && localUser) {
-    await supabase.from('user_profiles').upsert(localUser, { onConflict: 'id' });
+    const { error: upErr } = await supabase.from('user_profiles').upsert(stripSync(localUser), { onConflict: 'id' });
+    if (!upErr) {
+      await db.users.update(userId, { sync_status: 'synced' });
+    }
   } else if (remoteProfile) {
     const remoteTime = new Date(remoteProfile.updated_at).getTime();
     const localTime = localUser ? new Date(localUser.updated_at).getTime() : 0;
 
-    if (!localUser || remoteTime > localTime) {
-      await db.users.put(remoteProfile as DBUser);
-    } else if (localTime > remoteTime) {
-      await supabase.from('user_profiles').upsert(localUser, { onConflict: 'id' });
+    if (localUser && localUser.sync_status === 'pending' && localTime >= remoteTime) {
+      const { error: upErr } = await supabase.from('user_profiles').upsert(stripSync(localUser), { onConflict: 'id' });
+      if (!upErr) {
+        await db.users.update(userId, { sync_status: 'synced' });
+      }
+    } else if (!localUser || remoteTime > localTime || (!localUser.profile_image && remoteProfile.profile_image)) {
+      await db.users.put({ ...(remoteProfile as DBUser), sync_status: 'synced' });
     }
   }
 }

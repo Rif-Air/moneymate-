@@ -9,12 +9,13 @@ export interface DBUser {
   id: string;
   name: string;
   email: string;
-  profile_image?: string;
+  profile_image?: string | null;
   currency: string;
   language: 'en' | 'si';
   theme: 'light' | 'dark' | 'system';
   created_at: string;
   updated_at: string;
+  sync_status?: SyncStatus;
 }
 
 export interface DBAccount {

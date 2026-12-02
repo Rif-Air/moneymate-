@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { useFinance } from '../../context/FinanceContext';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -10,7 +12,7 @@ import {
   LogOut,
   Save,
   CheckCircle2,
-  Camera,
+  Camera as CameraIcon,
   Trash2,
   RefreshCw,
   ArrowUpCircle,
@@ -38,6 +40,31 @@ interface RemoteVersionInfo {
 
 const CROP_VIEW_SIZE = 240;
 const OUTPUT_SIZE = 256;
+const MAX_CROP_SOURCE_PX = 800;
+
+/**
+ * Downscales any huge phone camera photo to <= 800px so Android WebView
+ * renders the interactive cropper smoothly with zero memory crashes.
+ */
+function normalizeImageSource(src: string): Promise<{ dataUrl: string; w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_CROP_SOURCE_PX / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas unavailable'));
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.92), w, h });
+    };
+    img.onerror = () => reject(new Error('Invalid image'));
+    img.src = src;
+  });
+}
 
 export const ProfileScreen: React.FC = () => {
   const {
@@ -48,11 +75,13 @@ export const ProfileScreen: React.FC = () => {
     exportBackup,
     signOut,
     isOnline,
+    syncNow,
   } = useFinance();
 
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [isSaved, setIsSaved] = useState(false);
+  const [photoError, setPhotoError] = useState('');
 
   const profileInputRef = useRef<HTMLInputElement>(null);
 
@@ -103,27 +132,59 @@ export const ProfileScreen: React.FC = () => {
 
   const hasNewerVersion = !!(remoteVersion && remoteVersion.version && remoteVersion.version !== APP_VERSION);
 
-  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const openCropperWithSource = async (src: string) => {
+    setPhotoError('');
+    try {
+      const normalized = await normalizeImageSource(src);
+      setImgDimensions({ w: normalized.w, h: normalized.h });
+      setRawImageSrc(normalized.dataUrl);
+      setZoom(1);
+      setOffset({ x: 0, y: 0 });
+      setCropModalOpen(true);
+    } catch {
+      setPhotoError('Could not load that image. Please try another photo.');
+    }
+  };
+
+  // Native Android Gallery/Camera picker on APK, clean file input on Web/Laptop
+  const handlePickPhoto = async () => {
+    setPhotoError('');
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const photo = await Camera.getPhoto({
+          quality: 85,
+          allowEditing: false,
+          resultType: CameraResultType.DataUrl,
+          source: CameraSource.Prompt,
+          width: 800,
+          height: 800,
+        });
+        if (photo.dataUrl) {
+          await openCropperWithSource(photo.dataUrl);
+        }
+        return;
+      } catch (err: any) {
+        const msg = (err?.message || '').toLowerCase();
+        if (msg.includes('cancel')) {
+          return;
+        }
+        // Fallback to standard file picker if native prompt fails
+      }
+    }
+    profileInputRef.current?.click();
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = reader.result as string;
-      const img = new Image();
-      img.onload = () => {
-        setImgDimensions({ w: img.width, h: img.height });
-        setRawImageSrc(src);
-        setZoom(1);
-        // Default slight upward framing bias for portraits so face stays centered
-        setOffset({ x: 0, y: 0 });
-        setCropModalOpen(true);
-      };
-      img.onerror = () => alert('Please select a valid image file (JPG, PNG, WebP).');
-      img.src = src;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      await openCropperWithSource(objectUrl);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+      e.target.value = '';
+    }
   };
 
   // Compute rendered cover dimensions inside the 240x240 circle at current zoom
@@ -131,8 +192,9 @@ export const ProfileScreen: React.FC = () => {
   const effectiveScale = baseScale * zoom;
   const renderedW = imgDimensions.w * effectiveScale;
   const renderedH = imgDimensions.h * effectiveScale;
+  const imgLeft = (CROP_VIEW_SIZE - renderedW) / 2 + offset.x;
+  const imgTop = (CROP_VIEW_SIZE - renderedH) / 2 + offset.y;
 
-  // Clamp offset so image always covers the circular viewport with no empty gaps
   const clampOffset = (x: number, y: number, currentZoom = zoom) => {
     const sc = baseScale * currentZoom;
     const rw = imgDimensions.w * sc;
@@ -181,24 +243,26 @@ export const ProfileScreen: React.FC = () => {
       const ratio = OUTPUT_SIZE / CROP_VIEW_SIZE;
       const drawW = renderedW * ratio;
       const drawH = renderedH * ratio;
-      const drawX = (OUTPUT_SIZE - drawW) / 2 + offset.x * ratio;
-      const drawY = (OUTPUT_SIZE - drawH) / 2 + offset.y * ratio;
+      const drawX = imgLeft * ratio;
+      const drawY = imgTop * ratio;
 
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       await updateUser({ profile_image: dataUrl });
       setCropModalOpen(false);
       setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2000);
+      setTimeout(() => setIsSaved(false), 2500);
+      syncNow();
     };
     img.src = rawImageSrc;
   };
 
   const handleRemoveProfileImage = async () => {
     await updateUser({ profile_image: '' });
+    syncNow();
   };
 
   const handlePwaUpdateAndReload = async () => {
@@ -232,10 +296,13 @@ export const ProfileScreen: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-20 lg:pb-12 max-w-3xl mx-auto">
-      {/* User Hero Card with Interactive Profile Photo */}
+      {/* User Hero Card with Native + Web Photo Picker */}
       <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-emerald-800 to-brand-primary text-white flex flex-col sm:flex-row items-center gap-5 shadow-card text-center sm:text-left relative overflow-hidden hero-shine">
         <div className="relative group shrink-0">
-          <div className="w-24 h-24 rounded-full bg-white text-brand-primary flex items-center justify-center font-black text-3xl shadow-md ring-4 ring-emerald-400/40 overflow-hidden">
+          <div
+            onClick={handlePickPhoto}
+            className="w-24 h-24 rounded-full bg-white text-brand-primary flex items-center justify-center font-black text-3xl shadow-md ring-4 ring-emerald-400/40 overflow-hidden cursor-pointer"
+          >
             {user.profile_image ? (
               <img
                 src={user.profile_image}
@@ -251,11 +318,11 @@ export const ProfileScreen: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => profileInputRef.current?.click()}
+            onClick={handlePickPhoto}
             className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-white text-brand-primary shadow-md flex items-center justify-center hover:scale-110 transition-transform ring-2 ring-brand-primary"
             title="Upload & Adjust Profile Photo"
           >
-            <Camera size={15} />
+            <CameraIcon size={15} />
           </button>
 
           <input
@@ -263,7 +330,7 @@ export const ProfileScreen: React.FC = () => {
             type="file"
             accept="image/*"
             onChange={handleFileSelected}
-            className="hidden"
+            className="sr-only"
           />
         </div>
 
@@ -274,10 +341,10 @@ export const ProfileScreen: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
             <button
               type="button"
-              onClick={() => profileInputRef.current?.click()}
+              onClick={handlePickPhoto}
               className="text-[11px] font-bold px-3 py-1 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center gap-1.5 transition-colors"
             >
-              <Camera size={12} />
+              <CameraIcon size={12} />
               <span>{user.profile_image ? 'Change / Adjust Photo' : 'Add Profile Photo'}</span>
             </button>
 
@@ -296,6 +363,10 @@ export const ProfileScreen: React.FC = () => {
               {accounts.length} Accounts • {transactions.length} Records
             </span>
           </div>
+
+          {photoError && (
+            <p className="text-[11px] text-amber-200 font-semibold mt-2">{photoError}</p>
+          )}
         </div>
       </div>
 
@@ -460,11 +531,11 @@ export const ProfileScreen: React.FC = () => {
           maxWidth="sm"
         >
           <div className="space-y-5">
-            {/* Circular Interactive Viewport */}
+            {/* Circular Interactive Viewport with exact pixel coordinates */}
             <div className="flex flex-col items-center">
               <div
-                className="relative rounded-full overflow-hidden border-4 border-brand-primary shadow-card bg-gray-100 select-none touch-none cursor-grab active:cursor-grabbing"
-                style={{ width: CROP_VIEW_SIZE, height: CROP_VIEW_SIZE }}
+                className="relative rounded-full overflow-hidden border-4 border-brand-primary shadow-card bg-gray-100 select-none cursor-grab active:cursor-grabbing"
+                style={{ width: CROP_VIEW_SIZE, height: CROP_VIEW_SIZE, touchAction: 'none' }}
                 onMouseDown={e => handlePointerDown(e.clientX, e.clientY)}
                 onMouseMove={e => handlePointerMove(e.clientX, e.clientY)}
                 onMouseUp={handlePointerUp}
@@ -482,18 +553,18 @@ export const ProfileScreen: React.FC = () => {
                   alt="Crop preview"
                   draggable={false}
                   style={{
-                    width: renderedW,
-                    height: renderedH,
+                    width: `${renderedW}px`,
+                    height: `${renderedH}px`,
                     maxWidth: 'none',
                     maxHeight: 'none',
                     position: 'absolute',
-                    left: '50%',
-                    top: '50%',
-                    transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+                    left: `${imgLeft}px`,
+                    top: `${imgTop}px`,
+                    pointerEvents: 'none',
                   }}
                 />
                 {/* Subtle framing guide */}
-                <div className="absolute inset-3 rounded-full border border-dashed border-white/50 pointer-events-none" />
+                <div className="absolute inset-3 rounded-full border border-dashed border-white/60 pointer-events-none" />
               </div>
 
               <p className="text-[11px] text-brand-muted mt-2.5 flex items-center gap-1">

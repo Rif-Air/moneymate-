@@ -36,7 +36,7 @@ function offlinePwaPlugin(base: string): Plugin {
         builtAt: new Date().toISOString(),
         apkUrl: 'https://github.com/Rif-Air/moneymate-/releases/latest/download/MoneyMate.apk',
         releasePage: 'https://github.com/Rif-Air/moneymate-/releases/latest',
-        notes: 'Official MoneyMate app icon for Phone & Laptop, interactive face-crop profile photo, and full-data AI Assistant',
+        notes: 'Native Android photo picker, pixel-accurate face cropper, and reliable Laptop <-> Phone profile photo sync',
       };
 
       this.emitFile({

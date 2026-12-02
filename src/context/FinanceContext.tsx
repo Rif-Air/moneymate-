@@ -310,7 +310,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
               language: 'en',
               theme: 'light',
               created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
+              updated_at: '1970-01-01T00:00:00.000Z',
+              sync_status: 'synced',
             });
           }
         });
@@ -359,7 +360,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         language: 'en',
         theme: 'light',
         created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        updated_at: '1970-01-01T00:00:00.000Z',
+        sync_status: 'synced',
       });
     }
 
@@ -566,6 +568,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ...updates,
       id: activeUserId,
       updated_at: new Date().toISOString(),
+      sync_status: 'pending',
     };
     await db.users.put(updated);
     queueAutoSync();

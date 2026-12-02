@@ -74,4 +74,26 @@ if os.path.exists(SPLASH_SRC):
         splash_img.resize(cur.size, Image.Resampling.LANCZOS).save(splash_path, "PNG")
         print("Updated splash:", splash_path)
 
-print("MoneyMate Android icons & splash applied successfully!")
+# 5. Ensure AndroidManifest.xml has Camera & Media permissions for Profile Photo picking
+manifest_path = os.path.join("android", "app", "src", "main", "AndroidManifest.xml")
+if os.path.exists(manifest_path):
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = f.read()
+
+    perms = [
+        '<uses-permission android:name="android.permission.CAMERA" />',
+        '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />',
+        '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+    ]
+    missing = [p for p in perms if p.split('"')[1] not in manifest]
+    if missing:
+        manifest = manifest.replace(
+            "<application",
+            "\n    ".join(missing) + "\n\n    <application",
+            1,
+        )
+        with open(manifest_path, "w", encoding="utf-8") as f:
+            f.write(manifest)
+        print("Added camera/media permissions to AndroidManifest.xml")
+
+print("MoneyMate Android icons & permissions applied successfully!")
