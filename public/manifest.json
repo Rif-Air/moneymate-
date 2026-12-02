@@ -4,28 +4,28 @@
   "description": "Offline-first personal finance management and wealth tracker",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "./icon-192.png",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon.svg",
+      "src": "./icon.svg",
       "type": "image/svg+xml",
       "sizes": "any",
       "purpose": "any"
     }
   ],
-  "start_url": "/",
+  "start_url": "./",
   "background_color": "#F7F9F8",
   "theme_color": "#0F6B4F",
   "display": "standalone",
   "orientation": "portrait",
-  "scope": "/"
+  "scope": "./"
 }

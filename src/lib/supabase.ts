@@ -1,0 +1,56 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+const STORAGE_URL_KEY = 'mm_cloud_supabase_url';
+const STORAGE_ANON_KEY = 'mm_cloud_supabase_anon';
+
+/**
+ * Returns configured Supabase URL and public anon key from build env vars
+ * or user-saved local configuration. Never stores or exposes service_role keys.
+ */
+export function getSupabaseConfig(): { url: string; anonKey: string } | null {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+  if (envUrl && envKey && envUrl.startsWith('http')) {
+    return { url: envUrl.trim(), anonKey: envKey.trim() };
+  }
+
+  const localUrl = localStorage.getItem(STORAGE_URL_KEY);
+  const localKey = localStorage.getItem(STORAGE_ANON_KEY);
+
+  if (localUrl && localKey && localUrl.startsWith('http')) {
+    return { url: localUrl.trim(), anonKey: localKey.trim() };
+  }
+
+  return null;
+}
+
+export function saveSupabaseConfig(url: string, anonKey: string): void {
+  localStorage.setItem(STORAGE_URL_KEY, url.trim());
+  localStorage.setItem(STORAGE_ANON_KEY, anonKey.trim());
+  cachedClient = null;
+}
+
+export function clearSupabaseConfig(): void {
+  localStorage.removeItem(STORAGE_URL_KEY);
+  localStorage.removeItem(STORAGE_ANON_KEY);
+  cachedClient = null;
+}
+
+let cachedClient: SupabaseClient | null = null;
+
+export function getSupabaseClient(): SupabaseClient | null {
+  if (cachedClient) return cachedClient;
+  const config = getSupabaseConfig();
+  if (!config) return null;
+
+  cachedClient = createClient(config.url, config.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  });
+
+  return cachedClient;
+}

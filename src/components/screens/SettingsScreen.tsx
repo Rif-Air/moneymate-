@@ -17,8 +17,11 @@ import {
   Palette,
   CheckCircle2,
   AlertTriangle,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react';
 import { CURRENCY_SYMBOLS } from '../../utils/formatters';
+import { getSupabaseConfig, saveSupabaseConfig, clearSupabaseConfig } from '../../lib/supabase';
 
 export const SettingsScreen: React.FC = () => {
   const {
@@ -27,7 +30,18 @@ export const SettingsScreen: React.FC = () => {
     exportBackup,
     importBackup,
     resetAllData,
+    isCloudAccount,
+    isCloudConfigured,
+    syncState,
+    pendingSyncCount,
+    lastSyncedAt,
+    syncNow,
+    signOut,
   } = useFinance();
+
+  const [cloudUrl, setCloudUrl] = useState(() => getSupabaseConfig()?.url || '');
+  const [cloudKey, setCloudKey] = useState(() => getSupabaseConfig()?.anonKey || '');
+  const [showCloudModal, setShowCloudModal] = useState(false);
 
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [resetConfirmationInput, setResetConfirmationInput] = useState('');
@@ -153,6 +167,53 @@ export const SettingsScreen: React.FC = () => {
             ]}
             helperText="AI queries and interface terminology adapt to your preference"
           />
+        </div>
+      </Card>
+
+      {/* Multi-Device Cloud Sync (Phone ↔ Laptop) */}
+      <Card className="p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0">
+              <Cloud size={24} />
+            </div>
+            <div>
+              <h3 className="text-sm md:text-base font-bold text-brand-dark">
+                Multi-Device Cloud Sync (Phone ↔ Laptop)
+              </h3>
+              <p className="text-xs text-brand-muted mt-0.5 max-w-md">
+                {isCloudAccount
+                  ? `Signed in as ${user.email}. Changes made offline sync automatically when you connect to the internet.`
+                  : 'Currently using Offline-Only Local Mode. Sign in with a free cloud account to sync the exact same data between your Phone and Laptop.'}
+              </p>
+              {isCloudAccount && lastSyncedAt && (
+                <p className="text-[11px] text-brand-primary font-semibold mt-1">
+                  Last synced: {new Date(lastSyncedAt).toLocaleString()} {pendingSyncCount > 0 ? `• ${pendingSyncCount} pending` : ''}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isCloudAccount ? (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={syncNow}
+                leftIcon={<RefreshCw size={15} className={syncState === 'syncing' ? 'animate-spin' : ''} />}
+              >
+                {syncState === 'syncing' ? 'Syncing...' : 'Sync Now'}
+              </Button>
+            ) : isCloudConfigured ? (
+              <Button variant="primary" size="md" onClick={signOut}>
+                Sign In to Sync
+              </Button>
+            ) : (
+              <Button variant="secondary" size="md" onClick={() => setShowCloudModal(true)}>
+                Connect Free Cloud
+              </Button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -347,6 +408,63 @@ export const SettingsScreen: React.FC = () => {
             <Button type="submit" variant="danger" size="lg" className="w-full">
               Permanently Reset All Data
             </Button>
+          </form>
+        </Modal>
+      )}
+
+      {/* Connect Cloud Sync Modal */}
+      {showCloudModal && (
+        <Modal
+          isOpen={showCloudModal}
+          onClose={() => setShowCloudModal(false)}
+          title="Connect Free Supabase Cloud"
+          subtitle="Sync your Phone and Laptop securely"
+          maxWidth="md"
+        >
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!cloudUrl.trim().startsWith('https://') || !cloudKey.trim()) return;
+              saveSupabaseConfig(cloudUrl, cloudKey);
+              setShowCloudModal(false);
+              signOut();
+              window.location.reload();
+            }}
+            className="space-y-4"
+          >
+            <Input
+              label="Supabase Project URL"
+              placeholder="https://your-project.supabase.co"
+              value={cloudUrl}
+              onChange={e => setCloudUrl(e.target.value)}
+              required
+            />
+            <Input
+              label="Supabase Public Anon Key"
+              placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..."
+              value={cloudKey}
+              onChange={e => setCloudKey(e.target.value)}
+              required
+            />
+            <div className="flex items-center gap-2 pt-2">
+              <Button type="submit" variant="primary" size="md" className="flex-1">
+                Save & Sign In
+              </Button>
+              {isCloudConfigured && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  onClick={() => {
+                    clearSupabaseConfig();
+                    setShowCloudModal(false);
+                    window.location.reload();
+                  }}
+                >
+                  Disconnect
+                </Button>
+              )}
+            </div>
           </form>
         </Modal>
       )}

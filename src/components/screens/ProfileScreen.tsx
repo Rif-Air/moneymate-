@@ -22,8 +22,7 @@ export const ProfileScreen: React.FC = () => {
     accounts,
     transactions,
     exportBackup,
-    setIsAuthenticated,
-    setCurrentScreen,
+    signOut,
   } = useFinance();
 
   const [name, setName] = useState(user.name);
@@ -137,10 +136,7 @@ export const ProfileScreen: React.FC = () => {
       <Button
         variant="outline"
         size="lg"
-        onClick={() => {
-          setIsAuthenticated(false);
-          setCurrentScreen('auth');
-        }}
+        onClick={signOut}
         className="w-full text-financial-negative hover:bg-red-50 border-red-200"
         leftIcon={<LogOut size={16} />}
       >

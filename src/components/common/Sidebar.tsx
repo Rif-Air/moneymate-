@@ -32,7 +32,7 @@ export const Sidebar: React.FC = () => {
     setCurrentScreen,
     setIsAddTransactionOpen,
     setAddTransactionInitialType,
-    setIsAuthenticated,
+    signOut,
   } = useFinance();
 
   const mainNavItems: NavItem[] = [
@@ -170,10 +170,7 @@ export const Sidebar: React.FC = () => {
       {/* Bottom User & Sign Out */}
       <div className="p-4 border-t border-brand-border/60">
         <button
-          onClick={() => {
-            setIsAuthenticated(false);
-            setCurrentScreen('auth');
-          }}
+          onClick={signOut}
           className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold text-financial-negative hover:bg-red-50 transition-colors"
         >
           <LogOut size={16} />

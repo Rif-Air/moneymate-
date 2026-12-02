@@ -1,10 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   db,
   DBAccount,
   DBTransaction,
-  DBTransfer,
   DBBudget,
   DBSavingsGoal,
   DBRecurringTransaction,
@@ -14,6 +13,8 @@ import {
   AccountType,
 } from '../db/db';
 import { Category, DEFAULT_CATEGORIES } from '../types';
+import { getSupabaseClient, getSupabaseConfig } from '../lib/supabase';
+import { syncAllUserData, getPendingSyncCount } from '../services/syncService';
 
 export type ScreenType =
   | 'splash'
@@ -34,6 +35,8 @@ export type ScreenType =
   | 'notifications'
   | 'profile'
   | 'settings';
+
+export type AppSyncState = 'synced' | 'syncing' | 'pending' | 'offline' | 'local-only' | 'error';
 
 interface ToastMessage {
   id: string;
@@ -61,7 +64,21 @@ interface FinanceContextType {
   isAuthenticated: boolean;
   setIsAuthenticated: (auth: boolean) => void;
 
-  // Real IndexedDB Data (Starts with ZERO mock data)
+  // Auth & Cloud Sync State
+  activeUserId: string;
+  isCloudAccount: boolean;
+  isCloudConfigured: boolean;
+  isOnline: boolean;
+  syncState: AppSyncState;
+  pendingSyncCount: number;
+  lastSyncedAt: string | null;
+  signInWithCloud: (email: string, password: string) => Promise<{ error?: string }>;
+  signUpWithCloud: (name: string, email: string, password: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
+  continueOfflineLocal: (name?: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  syncNow: () => Promise<void>;
+
+  // Real IndexedDB Data (Isolated per activeUserId, zero mock data)
   user: DBUser;
   updateUser: (updates: Partial<DBUser>) => Promise<void>;
   accounts: DBAccount[];
@@ -72,7 +89,7 @@ interface FinanceContextType {
   recurring: DBRecurringTransaction[];
   isLoading: boolean;
 
-  // Computed Financial Totals (Dynamically calculated from real data, zero on clean state)
+  // Computed Financial Totals
   totalBalance: number;
   totalIncome: number;
   totalExpenses: number;
@@ -156,9 +173,21 @@ interface FinanceContextType {
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
+const ACTIVE_USER_KEY = 'mm_active_user_id';
+const AUTH_FLAG_KEY = 'mm_is_authenticated';
+const LAST_SYNC_KEY = 'mm_last_synced_at';
+
 export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Navigation states
-  const [currentScreen, setCurrentScreen] = useState<ScreenType>('dashboard');
+  const [activeUserId, setActiveUserId] = useState<string>(() => {
+    return localStorage.getItem(ACTIVE_USER_KEY) || '';
+  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    return localStorage.getItem(AUTH_FLAG_KEY) === 'true' && !!localStorage.getItem(ACTIVE_USER_KEY);
+  });
+  const [currentScreen, setCurrentScreen] = useState<ScreenType>(() => {
+    const auth = localStorage.getItem(AUTH_FLAG_KEY) === 'true' && !!localStorage.getItem(ACTIVE_USER_KEY);
+    return auth ? 'dashboard' : 'auth';
+  });
 
   const [isAddTransactionOpen, setIsAddTransactionOpen] = useState(false);
   const [addTransactionInitialType, setAddTransactionInitialType] = useState<TransactionType>('expense');
@@ -166,37 +195,268 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [selectedTransaction, setSelectedTransaction] = useState<DBTransaction | null>(null);
   const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Sync auth state
-  useEffect(() => {
-    localStorage.setItem('mm_is_authenticated', isAuthenticated ? 'true' : 'false');
-  }, [isAuthenticated]);
+  const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => localStorage.getItem(LAST_SYNC_KEY));
 
-  // Read user from Dexie safely without modifying inside liveQuery
-  const liveUser = useLiveQuery(() => db.users.toCollection().first());
+  const isCloudConfigured = !!getSupabaseConfig();
+  const isCloudAccount = !!activeUserId && activeUserId !== 'usr_local';
+  const syncTimerRef = useRef<number | null>(null);
 
-  // One-time safe initialization if DB is brand new
+  const clearToast = useCallback(() => setToast(null), []);
+
+  const showToast = useCallback(
+    (message: string, undoAction?: () => void, type: 'success' | 'info' | 'error' = 'success') => {
+      setToast({
+        id: `toast_${Date.now()}`,
+        message,
+        type,
+        undoAction,
+      });
+      setTimeout(() => {
+        setToast(prev => (prev?.message === message ? null : prev));
+      }, 5000);
+    },
+    []
+  );
+
+  // Persist auth metadata
   useEffect(() => {
-    db.users.toCollection().first().then(existing => {
-      if (!existing) {
-        db.users.put({
-          id: 'usr_me',
-          name: 'My Account',
-          email: 'user@moneymate.app',
-          currency: 'LKR',
-          language: 'en',
-          theme: 'light',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        }).catch(() => {});
-      }
-    }).catch(() => {});
+    if (activeUserId) {
+      localStorage.setItem(ACTIVE_USER_KEY, activeUserId);
+    } else {
+      localStorage.removeItem(ACTIVE_USER_KEY);
+    }
+    localStorage.setItem(AUTH_FLAG_KEY, isAuthenticated ? 'true' : 'false');
+  }, [activeUserId, isAuthenticated]);
+
+  // Monitor online / offline status
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
+  // Refresh pending sync counter
+  const refreshPendingCount = useCallback(async () => {
+    if (!activeUserId || activeUserId === 'usr_local') {
+      setPendingSyncCount(0);
+      return;
+    }
+    const cnt = await getPendingSyncCount(activeUserId);
+    setPendingSyncCount(cnt);
+  }, [activeUserId]);
+
+  // Core Sync Runner
+  const syncNow = useCallback(async () => {
+    if (!activeUserId || activeUserId === 'usr_local' || !getSupabaseConfig()) return;
+    if (!navigator.onLine) {
+      await refreshPendingCount();
+      return;
+    }
+
+    setIsSyncing(true);
+    setSyncError(false);
+    const result = await syncAllUserData(activeUserId);
+    setIsSyncing(false);
+
+    if (result.success) {
+      const ts = new Date().toISOString();
+      setLastSyncedAt(ts);
+      localStorage.setItem(LAST_SYNC_KEY, ts);
+      await refreshPendingCount();
+    } else {
+      setSyncError(true);
+      await refreshPendingCount();
+    }
+  }, [activeUserId, refreshPendingCount]);
+
+  // Schedule auto-sync shortly after any local write
+  const queueAutoSync = useCallback(() => {
+    refreshPendingCount();
+    if (!isCloudAccount || !navigator.onLine) return;
+    if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncNow();
+    }, 800);
+  }, [isCloudAccount, refreshPendingCount, syncNow]);
+
+  // Check existing Supabase session on load & auto-sync when online
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+
+    supabase.auth.getSession().then(({ data }) => {
+      const sessionUser = data.session?.user;
+      if (sessionUser) {
+        setActiveUserId(sessionUser.id);
+        setIsAuthenticated(true);
+        db.users.get(sessionUser.id).then(existing => {
+          if (!existing) {
+            db.users.put({
+              id: sessionUser.id,
+              name: (sessionUser.user_metadata?.name as string) || sessionUser.email?.split('@')[0] || 'User',
+              email: sessionUser.email || '',
+              currency: 'LKR',
+              language: 'en',
+              theme: 'light',
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
+          }
+        });
+      }
+    });
+  }, []);
+
+  // Auto-sync on coming online or logging into cloud account
+  useEffect(() => {
+    if (isOnline && isAuthenticated && isCloudAccount) {
+      syncNow();
+    } else {
+      refreshPendingCount();
+    }
+  }, [isOnline, isAuthenticated, isCloudAccount, syncNow, refreshPendingCount]);
+
+  // Derive Sync Badge State
+  const syncState: AppSyncState = useMemo(() => {
+    if (!isCloudAccount) return 'local-only';
+    if (isSyncing) return 'syncing';
+    if (!isOnline) return pendingSyncCount > 0 ? 'pending' : 'offline';
+    if (syncError) return 'error';
+    if (pendingSyncCount > 0) return 'pending';
+    return 'synced';
+  }, [isCloudAccount, isSyncing, isOnline, pendingSyncCount, syncError]);
+
+  // Authentication Actions
+  const signInWithCloud = async (email: string, password: string): Promise<{ error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required for first-time sign in.' };
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error || !data.user) {
+      return { error: error?.message || 'Sign in failed' };
+    }
+
+    const uid = data.user.id;
+    const existingProfile = await db.users.get(uid);
+    if (!existingProfile) {
+      await db.users.put({
+        id: uid,
+        name: (data.user.user_metadata?.name as string) || email.split('@')[0],
+        email: data.user.email || email,
+        currency: 'LKR',
+        language: 'en',
+        theme: 'light',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    setActiveUserId(uid);
+    setIsAuthenticated(true);
+    setCurrentScreen('dashboard');
+    await syncAllUserData(uid);
+    showToast('Signed in & synced your personal data');
+    return {};
+  };
+
+  const signUpWithCloud = async (
+    name: string,
+    email: string,
+    password: string
+  ): Promise<{ error?: string; needsConfirmation?: boolean }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required to create a cloud account.' };
+
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: { name: name.trim() },
+      },
+    });
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    if (data.user && !data.session) {
+      return { needsConfirmation: true };
+    }
+
+    if (data.user) {
+      const uid = data.user.id;
+      await db.users.put({
+        id: uid,
+        name: name.trim() || email.split('@')[0],
+        email: data.user.email || email,
+        currency: 'LKR',
+        language: 'en',
+        theme: 'light',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+      setActiveUserId(uid);
+      setIsAuthenticated(true);
+      setCurrentScreen('dashboard');
+      await syncAllUserData(uid);
+      showToast('Account created! Welcome to MoneyMate');
+    }
+
+    return {};
+  };
+
+  const continueOfflineLocal = async (name?: string) => {
+    const uid = 'usr_local';
+    const existing = await db.users.get(uid);
+    if (!existing) {
+      await db.users.put({
+        id: uid,
+        name: name?.trim() || 'My Account',
+        email: 'offline@moneymate.local',
+        currency: 'LKR',
+        language: 'en',
+        theme: 'light',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+    setActiveUserId(uid);
+    setIsAuthenticated(true);
+    setCurrentScreen('dashboard');
+  };
+
+  const signOut = async () => {
+    const supabase = getSupabaseClient();
+    if (supabase && isCloudAccount) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setIsAuthenticated(false);
+    setActiveUserId('');
+    setCurrentScreen('auth');
+    showToast('Signed out safely');
+  };
+
+  // User Query (strictly scoped to activeUserId)
+  const liveUser = useLiveQuery(
+    () => (activeUserId ? db.users.get(activeUserId) : undefined),
+    [activeUserId]
+  );
+
   const user: DBUser = liveUser || {
-    id: 'usr_me',
+    id: activeUserId || 'usr_local',
     name: 'My Account',
     email: 'user@moneymate.app',
     currency: 'LKR',
@@ -206,46 +466,71 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updated_at: new Date().toISOString(),
   };
 
-  // Live Queries directly from IndexedDB (Returns empty arrays [] if no user data exists)
-  const accounts = useLiveQuery(() => db.accounts.toArray()) ?? [];
-  const transactions = useLiveQuery(() => db.transactions.orderBy('date').reverse().toArray()) ?? [];
-  const budgets = useLiveQuery(() => db.budgets.toArray()) ?? [];
-  const goals = useLiveQuery(() => db.savingsGoals.toArray()) ?? [];
-  const recurring = useLiveQuery(() => db.recurringTransactions.toArray()) ?? [];
+  // Live Queries strictly isolated per activeUserId and excluding deleted tombstones
+  const accounts =
+    useLiveQuery(
+      () =>
+        activeUserId
+          ? db.accounts.where('user_id').equals(activeUserId).filter(a => !a.deleted_at).toArray()
+          : ([] as DBAccount[]),
+      [activeUserId]
+    ) ?? [];
+
+  const transactions =
+    useLiveQuery(
+      () =>
+        activeUserId
+          ? db.transactions
+              .where('user_id')
+              .equals(activeUserId)
+              .filter(t => !t.deleted_at)
+              .toArray()
+              .then(list => list.sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)))
+          : ([] as DBTransaction[]),
+      [activeUserId]
+    ) ?? [];
+
+  const budgets =
+    useLiveQuery(
+      () =>
+        activeUserId
+          ? db.budgets.where('user_id').equals(activeUserId).filter(b => !b.deleted_at).toArray()
+          : ([] as DBBudget[]),
+      [activeUserId]
+    ) ?? [];
+
+  const goals =
+    useLiveQuery(
+      () =>
+        activeUserId
+          ? db.savingsGoals.where('user_id').equals(activeUserId).filter(g => !g.deleted_at).toArray()
+          : ([] as DBSavingsGoal[]),
+      [activeUserId]
+    ) ?? [];
+
+  const recurring =
+    useLiveQuery(
+      () =>
+        activeUserId
+          ? db.recurringTransactions.where('user_id').equals(activeUserId).filter(r => !r.deleted_at).toArray()
+          : ([] as DBRecurringTransaction[]),
+      [activeUserId]
+    ) ?? [];
+
   const categories = DEFAULT_CATEGORIES;
+  const isLoading = false;
 
-  const isLoading = accounts === undefined || transactions === undefined;
-
-  // Clear Toast helper
-  const clearToast = useCallback(() => setToast(null), []);
-
-  const showToast = useCallback((message: string, undoAction?: () => void, type: 'success' | 'info' | 'error' = 'success') => {
-    setToast({
-      id: `toast_${Date.now()}`,
-      message,
-      type,
-      undoAction,
-    });
-    setTimeout(() => {
-      setToast(prev => (prev?.message === message ? null : prev));
-    }, 5000);
-  }, []);
-
-  // COMPUTED TOTALS - Starts at zero if no data
+  // COMPUTED TOTALS - Zero on clean state
   const totalBalance = useMemo(() => {
     return accounts.reduce((sum, acc) => sum + (acc.is_archived ? 0 : acc.balance), 0);
   }, [accounts]);
 
   const totalIncome = useMemo(() => {
-    return transactions
-      .filter(t => t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
+    return transactions.filter(t => t.type === 'income').reduce((sum, t) => sum + t.amount, 0);
   }, [transactions]);
 
   const totalExpenses = useMemo(() => {
-    return transactions
-      .filter(t => t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
+    return transactions.filter(t => t.type === 'expense').reduce((sum, t) => sum + t.amount, 0);
   }, [transactions]);
 
   const { monthlyIncome, monthlyExpenses, monthlySavings, monthlySavingsRate } = useMemo(() => {
@@ -274,17 +559,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [transactions]);
 
   // ACTIONS
-
   const updateUser = async (updates: Partial<DBUser>) => {
+    if (!activeUserId) return;
     const updated: DBUser = {
       ...user,
       ...updates,
+      id: activeUserId,
       updated_at: new Date().toISOString(),
     };
     await db.users.put(updated);
+    queueAutoSync();
   };
 
-  // Add Transaction
   const addTransaction = async (data: {
     accountId: string;
     toAccountId?: string;
@@ -296,17 +582,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     paymentMethod: PaymentMethod;
     notes?: string;
   }) => {
+    if (!activeUserId) return;
     const id = `tx_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const now = new Date().toISOString();
 
-    await db.transaction('rw', db.accounts, db.transactions, db.transfers, async () => {
-      // 1. Update Account balance(s)
+    await db.transaction('rw', [db.accounts, db.transactions, db.transfers], async () => {
       if (data.type === 'expense') {
         const acc = await db.accounts.get(data.accountId);
         if (acc) {
           await db.accounts.update(data.accountId, {
             balance: acc.balance - data.amount,
             updated_at: now,
+            sync_status: 'pending',
           });
         }
       } else if (data.type === 'income') {
@@ -315,6 +602,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           await db.accounts.update(data.accountId, {
             balance: acc.balance + data.amount,
             updated_at: now,
+            sync_status: 'pending',
           });
         }
       } else if (data.type === 'transfer' && data.toAccountId) {
@@ -324,69 +612,71 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           await db.accounts.update(data.accountId, {
             balance: fromAcc.balance - data.amount,
             updated_at: now,
+            sync_status: 'pending',
           });
           await db.accounts.update(data.toAccountId, {
             balance: toAcc.balance + data.amount,
             updated_at: now,
+            sync_status: 'pending',
           });
           await db.transfers.put({
             id: `tr_${Date.now()}`,
-            user_id: user.id,
+            user_id: activeUserId,
             from_account_id: data.accountId,
             to_account_id: data.toAccountId,
             amount: data.amount,
             date: data.date,
-            notes: data.notes,
+            notes: data.notes || null,
             created_at: now,
             updated_at: now,
+            deleted_at: null,
+            sync_status: 'pending',
           });
         }
       }
 
-      // 2. Put Transaction record
       await db.transactions.put({
         id,
-        user_id: user.id,
+        user_id: activeUserId,
         account_id: data.accountId,
-        to_account_id: data.toAccountId,
+        to_account_id: data.toAccountId || null,
         type: data.type,
         amount: data.amount,
         category: data.category,
         description: data.description,
         date: data.date,
         payment_method: data.paymentMethod,
-        notes: data.notes,
+        notes: data.notes || null,
         created_at: now,
         updated_at: now,
+        deleted_at: null,
+        sync_status: 'pending',
       });
     });
 
-    showToast('Transaction saved successfully');
+    showToast('Transaction saved');
+    queueAutoSync();
   };
 
-  // Edit Transaction
   const editTransaction = async (id: string, updates: Partial<DBTransaction>) => {
     const oldTx = await db.transactions.get(id);
     if (!oldTx) return;
-
     const now = new Date().toISOString();
 
-    await db.transaction('rw', db.accounts, db.transactions, async () => {
-      // 1. Revert old balance
+    await db.transaction('rw', [db.accounts, db.transactions], async () => {
       if (oldTx.type === 'expense') {
         const acc = await db.accounts.get(oldTx.account_id);
-        if (acc) await db.accounts.update(oldTx.account_id, { balance: acc.balance + oldTx.amount });
+        if (acc) await db.accounts.update(oldTx.account_id, { balance: acc.balance + oldTx.amount, updated_at: now, sync_status: 'pending' });
       } else if (oldTx.type === 'income') {
         const acc = await db.accounts.get(oldTx.account_id);
-        if (acc) await db.accounts.update(oldTx.account_id, { balance: acc.balance - oldTx.amount });
+        if (acc) await db.accounts.update(oldTx.account_id, { balance: acc.balance - oldTx.amount, updated_at: now, sync_status: 'pending' });
       } else if (oldTx.type === 'transfer' && oldTx.to_account_id) {
         const fromAcc = await db.accounts.get(oldTx.account_id);
         const toAcc = await db.accounts.get(oldTx.to_account_id);
-        if (fromAcc) await db.accounts.update(oldTx.account_id, { balance: fromAcc.balance + oldTx.amount });
-        if (toAcc) await db.accounts.update(oldTx.to_account_id, { balance: toAcc.balance - oldTx.amount });
+        if (fromAcc) await db.accounts.update(oldTx.account_id, { balance: fromAcc.balance + oldTx.amount, updated_at: now, sync_status: 'pending' });
+        if (toAcc) await db.accounts.update(oldTx.to_account_id, { balance: toAcc.balance - oldTx.amount, updated_at: now, sync_status: 'pending' });
       }
 
-      // 2. Apply new balance
       const newType = updates.type || oldTx.type;
       const newAmount = updates.amount !== undefined ? updates.amount : oldTx.amount;
       const newAccId = updates.account_id || oldTx.account_id;
@@ -394,85 +684,88 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       if (newType === 'expense') {
         const acc = await db.accounts.get(newAccId);
-        if (acc) await db.accounts.update(newAccId, { balance: acc.balance - newAmount });
+        if (acc) await db.accounts.update(newAccId, { balance: acc.balance - newAmount, updated_at: now, sync_status: 'pending' });
       } else if (newType === 'income') {
         const acc = await db.accounts.get(newAccId);
-        if (acc) await db.accounts.update(newAccId, { balance: acc.balance + newAmount });
+        if (acc) await db.accounts.update(newAccId, { balance: acc.balance + newAmount, updated_at: now, sync_status: 'pending' });
       } else if (newType === 'transfer' && newToAccId) {
         const fromAcc = await db.accounts.get(newAccId);
         const toAcc = await db.accounts.get(newToAccId);
-        if (fromAcc) await db.accounts.update(newAccId, { balance: fromAcc.balance - newAmount });
-        if (toAcc) await db.accounts.update(newToAccId, { balance: toAcc.balance + newAmount });
+        if (fromAcc) await db.accounts.update(newAccId, { balance: fromAcc.balance - newAmount, updated_at: now, sync_status: 'pending' });
+        if (toAcc) await db.accounts.update(newToAccId, { balance: toAcc.balance + newAmount, updated_at: now, sync_status: 'pending' });
       }
 
-      // 3. Update record
       await db.transactions.update(id, {
         ...updates,
         updated_at: now,
+        sync_status: 'pending',
       });
     });
 
     showToast('Transaction updated');
+    queueAutoSync();
   };
 
-  // Delete Transaction with Safety & Undo
   const deleteTransaction = async (id: string) => {
     const tx = await db.transactions.get(id);
     if (!tx) return;
+    const now = new Date().toISOString();
 
-    await db.transaction('rw', db.accounts, db.transactions, async () => {
-      // Revert account balance
+    await db.transaction('rw', [db.accounts, db.transactions], async () => {
       if (tx.type === 'expense') {
         const acc = await db.accounts.get(tx.account_id);
-        if (acc) await db.accounts.update(tx.account_id, { balance: acc.balance + tx.amount });
+        if (acc) await db.accounts.update(tx.account_id, { balance: acc.balance + tx.amount, updated_at: now, sync_status: 'pending' });
       } else if (tx.type === 'income') {
         const acc = await db.accounts.get(tx.account_id);
-        if (acc) await db.accounts.update(tx.account_id, { balance: acc.balance - tx.amount });
+        if (acc) await db.accounts.update(tx.account_id, { balance: acc.balance - tx.amount, updated_at: now, sync_status: 'pending' });
       } else if (tx.type === 'transfer' && tx.to_account_id) {
         const fromAcc = await db.accounts.get(tx.account_id);
         const toAcc = await db.accounts.get(tx.to_account_id);
-        if (fromAcc) await db.accounts.update(tx.account_id, { balance: fromAcc.balance + tx.amount });
-        if (toAcc) await db.accounts.update(tx.to_account_id, { balance: toAcc.balance - tx.amount });
+        if (fromAcc) await db.accounts.update(tx.account_id, { balance: fromAcc.balance + tx.amount, updated_at: now, sync_status: 'pending' });
+        if (toAcc) await db.accounts.update(tx.to_account_id, { balance: toAcc.balance - tx.amount, updated_at: now, sync_status: 'pending' });
       }
 
-      await db.transactions.delete(id);
+      // Tombstone soft delete for cloud sync consistency
+      await db.transactions.update(id, {
+        deleted_at: now,
+        updated_at: now,
+        sync_status: 'pending',
+      });
     });
 
+    queueAutoSync();
     showToast('Transaction deleted', async () => {
-      // Undo function
       await addTransaction({
         accountId: tx.account_id,
-        toAccountId: tx.to_account_id,
+        toAccountId: tx.to_account_id || undefined,
         type: tx.type,
         amount: tx.amount,
         category: tx.category,
         description: tx.description,
         date: tx.date,
         paymentMethod: tx.payment_method,
-        notes: tx.notes,
+        notes: tx.notes || undefined,
       });
     });
   };
 
-  // Duplicate Transaction
   const duplicateTransaction = async (id: string) => {
     const tx = await db.transactions.get(id);
     if (!tx) return;
 
     await addTransaction({
       accountId: tx.account_id,
-      toAccountId: tx.to_account_id,
+      toAccountId: tx.to_account_id || undefined,
       type: tx.type,
       amount: tx.amount,
       category: tx.category,
       description: `${tx.description} (Copy)`,
       date: new Date().toISOString().split('T')[0],
       paymentMethod: tx.payment_method,
-      notes: tx.notes,
+      notes: tx.notes || undefined,
     });
   };
 
-  // Add Account
   const addAccount = async (data: {
     name: string;
     type: AccountType;
@@ -482,12 +775,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     institution?: string;
     accountNumber?: string;
   }) => {
-    const id = `acc_${Date.now()}`;
+    if (!activeUserId) return;
+    const id = `acc_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const now = new Date().toISOString();
 
     await db.accounts.put({
       id,
-      user_id: user.id,
+      user_id: activeUserId,
       name: data.name,
       type: data.type,
       balance: data.balance || 0,
@@ -498,29 +792,37 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       is_archived: false,
       created_at: now,
       updated_at: now,
+      deleted_at: null,
+      sync_status: 'pending',
     });
 
     showToast(`Account "${data.name}" created`);
+    queueAutoSync();
   };
 
-  // Edit Account
   const editAccount = async (id: string, updates: Partial<DBAccount>) => {
     await db.accounts.update(id, {
       ...updates,
       updated_at: new Date().toISOString(),
+      sync_status: 'pending',
     });
     showToast('Account updated');
+    queueAutoSync();
   };
 
-  // Delete Account
   const deleteAccount = async (id: string) => {
     const acc = await db.accounts.get(id);
     if (!acc) return;
-    await db.accounts.delete(id);
+    const now = new Date().toISOString();
+    await db.accounts.update(id, {
+      deleted_at: now,
+      updated_at: now,
+      sync_status: 'pending',
+    });
     showToast(`Account "${acc.name}" deleted`);
+    queueAutoSync();
   };
 
-  // Transfer funds
   const transferFunds = async (fromAccountId: string, toAccountId: string, amount: number, notes?: string) => {
     const fromAcc = accounts.find(a => a.id === fromAccountId);
     const toAcc = accounts.find(a => a.id === toAccountId);
@@ -539,37 +841,47 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  // Budgets CRUD
   const addBudget = async (data: { category: string; amount: number; period: 'monthly' | 'yearly' }) => {
+    if (!activeUserId) return;
     const id = `bud_${Date.now()}`;
     const now = new Date().toISOString();
     await db.budgets.put({
       id,
-      user_id: user.id,
+      user_id: activeUserId,
       category: data.category,
       amount: data.amount,
       period: data.period,
       start_date: new Date().toISOString().split('T')[0],
       created_at: now,
       updated_at: now,
+      deleted_at: null,
+      sync_status: 'pending',
     });
     showToast(`Budget for ${data.category} created`);
+    queueAutoSync();
   };
 
   const editBudget = async (id: string, updates: Partial<DBBudget>) => {
     await db.budgets.update(id, {
       ...updates,
       updated_at: new Date().toISOString(),
+      sync_status: 'pending',
     });
     showToast('Budget updated');
+    queueAutoSync();
   };
 
   const deleteBudget = async (id: string) => {
-    await db.budgets.delete(id);
+    const now = new Date().toISOString();
+    await db.budgets.update(id, {
+      deleted_at: now,
+      updated_at: now,
+      sync_status: 'pending',
+    });
     showToast('Budget deleted');
+    queueAutoSync();
   };
 
-  // Savings Goals CRUD
   const addSavingsGoal = async (data: {
     name: string;
     targetAmount: number;
@@ -577,48 +889,61 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     targetDate: string;
     description?: string;
   }) => {
+    if (!activeUserId) return;
     const id = `goal_${Date.now()}`;
     const now = new Date().toISOString();
     await db.savingsGoals.put({
       id,
-      user_id: user.id,
+      user_id: activeUserId,
       name: data.name,
       target_amount: data.targetAmount,
       current_amount: data.currentAmount || 0,
       target_date: data.targetDate,
-      description: data.description,
+      description: data.description || null,
       color: '#0F6B4F',
       created_at: now,
       updated_at: now,
+      deleted_at: null,
+      sync_status: 'pending',
     });
     showToast(`Savings goal "${data.name}" created`);
+    queueAutoSync();
   };
 
   const editSavingsGoal = async (id: string, updates: Partial<DBSavingsGoal>) => {
     await db.savingsGoals.update(id, {
       ...updates,
       updated_at: new Date().toISOString(),
+      sync_status: 'pending',
     });
     showToast('Savings goal updated');
+    queueAutoSync();
   };
 
   const deleteSavingsGoal = async (id: string) => {
-    await db.savingsGoals.delete(id);
+    const now = new Date().toISOString();
+    await db.savingsGoals.update(id, {
+      deleted_at: now,
+      updated_at: now,
+      sync_status: 'pending',
+    });
     showToast('Savings goal deleted');
+    queueAutoSync();
   };
 
   const contributeToGoal = async (goalId: string, accountId: string, amount: number) => {
+    if (!activeUserId) return;
     const goal = await db.savingsGoals.get(goalId);
     const acc = await db.accounts.get(accountId);
     if (!goal || !acc || amount <= 0 || acc.balance < amount) return;
 
     const now = new Date().toISOString();
-    await db.transaction('rw', db.accounts, db.savingsGoals, db.transactions, async () => {
-      await db.accounts.update(accountId, { balance: acc.balance - amount, updated_at: now });
-      await db.savingsGoals.update(goalId, { current_amount: goal.current_amount + amount, updated_at: now });
+    await db.transaction('rw', [db.accounts, db.savingsGoals, db.transactions], async () => {
+      await db.accounts.update(accountId, { balance: acc.balance - amount, updated_at: now, sync_status: 'pending' });
+      await db.savingsGoals.update(goalId, { current_amount: goal.current_amount + amount, updated_at: now, sync_status: 'pending' });
       await db.transactions.put({
         id: `tx_${Date.now()}`,
-        user_id: user.id,
+        user_id: activeUserId,
         account_id: accountId,
         type: 'transfer',
         amount,
@@ -629,13 +954,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         notes: `Dedicated contribution toward ${goal.name}`,
         created_at: now,
         updated_at: now,
+        deleted_at: null,
+        sync_status: 'pending',
       });
     });
 
     showToast(`Deposited ${amount} to "${goal.name}"`);
+    queueAutoSync();
   };
 
-  // Recurring Transactions CRUD
   const addRecurring = async (data: {
     name: string;
     type: 'income' | 'expense';
@@ -645,11 +972,12 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     frequency: 'daily' | 'weekly' | 'monthly' | 'yearly';
     startDate: string;
   }) => {
+    if (!activeUserId) return;
     const id = `rec_${Date.now()}`;
     const now = new Date().toISOString();
     await db.recurringTransactions.put({
       id,
-      user_id: user.id,
+      user_id: activeUserId,
       name: data.name,
       type: data.type,
       amount: data.amount,
@@ -660,50 +988,58 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       active: true,
       created_at: now,
       updated_at: now,
+      deleted_at: null,
+      sync_status: 'pending',
     });
     showToast(`Recurring ${data.name} scheduled`);
+    queueAutoSync();
   };
 
   const editRecurring = async (id: string, updates: Partial<DBRecurringTransaction>) => {
     await db.recurringTransactions.update(id, {
       ...updates,
       updated_at: new Date().toISOString(),
+      sync_status: 'pending',
     });
     showToast('Recurring item updated');
+    queueAutoSync();
   };
 
   const deleteRecurring = async (id: string) => {
-    await db.recurringTransactions.delete(id);
+    const now = new Date().toISOString();
+    await db.recurringTransactions.update(id, {
+      deleted_at: now,
+      updated_at: now,
+      sync_status: 'pending',
+    });
     showToast('Recurring item removed');
+    queueAutoSync();
   };
 
   const toggleRecurring = async (id: string) => {
     const item = await db.recurringTransactions.get(id);
     if (!item) return;
-    await db.recurringTransactions.update(id, { active: !item.active });
+    await db.recurringTransactions.update(id, {
+      active: !item.active,
+      updated_at: new Date().toISOString(),
+      sync_status: 'pending',
+    });
     showToast(`Recurring item ${!item.active ? 'resumed' : 'paused'}`);
+    queueAutoSync();
   };
 
-  // EXPORT BACKUP (Section 28)
+  // EXPORT BACKUP
   const exportBackup = async () => {
-    const allAccounts = await db.accounts.toArray();
-    const allTransactions = await db.transactions.toArray();
-    const allTransfers = await db.transfers.toArray();
-    const allBudgets = await db.budgets.toArray();
-    const allGoals = await db.savingsGoals.toArray();
-    const allRecurring = await db.recurringTransactions.toArray();
-    const allUser = await db.users.toArray();
-
     const backupData = {
       version: '1.0',
       exportDate: new Date().toISOString(),
-      user: allUser[0] || user,
-      accounts: allAccounts,
-      transactions: allTransactions,
-      transfers: allTransfers,
-      budgets: allBudgets,
-      savingsGoals: allGoals,
-      recurringTransactions: allRecurring,
+      user,
+      accounts,
+      transactions,
+      transfers: await db.transfers.where('user_id').equals(activeUserId).filter(x => !x.deleted_at).toArray(),
+      budgets,
+      savingsGoals: goals,
+      recurringTransactions: recurring,
     };
 
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -718,45 +1054,48 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     showToast('Backup downloaded successfully');
   };
 
-  // IMPORT BACKUP (Section 28)
+  // IMPORT BACKUP (Re-maps imported records strictly to current activeUserId)
   const importBackup = async (jsonData: string, mode: 'replace' | 'merge') => {
+    if (!activeUserId) return;
     try {
       const data = JSON.parse(jsonData);
       if (!data.accounts || !data.transactions) {
         throw new Error('Invalid backup file format');
       }
 
+      const now = new Date().toISOString();
+      const mapRecord = <T extends Record<string, any>>(rows: T[] = []) =>
+        rows.map(r => ({
+          ...r,
+          user_id: activeUserId,
+          updated_at: now,
+          deleted_at: null,
+          sync_status: 'pending' as const,
+        }));
+
       await db.transaction(
         'rw',
-        [
-          db.users,
-          db.accounts,
-          db.transactions,
-          db.transfers,
-          db.budgets,
-          db.savingsGoals,
-          db.recurringTransactions,
-        ],
+        [db.accounts, db.transactions, db.transfers, db.budgets, db.savingsGoals, db.recurringTransactions],
         async () => {
           if (mode === 'replace') {
-            await db.accounts.clear();
-            await db.transactions.clear();
-            await db.transfers.clear();
-            await db.budgets.clear();
-            await db.savingsGoals.clear();
-            await db.recurringTransactions.clear();
+            await db.accounts.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+            await db.transactions.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+            await db.transfers.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+            await db.budgets.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+            await db.savingsGoals.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+            await db.recurringTransactions.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
           }
 
-          if (data.user) await db.users.put(data.user);
-          if (data.accounts?.length) await db.accounts.bulkPut(data.accounts);
-          if (data.transactions?.length) await db.transactions.bulkPut(data.transactions);
-          if (data.transfers?.length) await db.transfers.bulkPut(data.transfers);
-          if (data.budgets?.length) await db.budgets.bulkPut(data.budgets);
-          if (data.savingsGoals?.length) await db.savingsGoals.bulkPut(data.savingsGoals);
-          if (data.recurringTransactions?.length) await db.recurringTransactions.bulkPut(data.recurringTransactions);
+          if (data.accounts?.length) await db.accounts.bulkPut(mapRecord(data.accounts));
+          if (data.transactions?.length) await db.transactions.bulkPut(mapRecord(data.transactions));
+          if (data.transfers?.length) await db.transfers.bulkPut(mapRecord(data.transfers));
+          if (data.budgets?.length) await db.budgets.bulkPut(mapRecord(data.budgets));
+          if (data.savingsGoals?.length) await db.savingsGoals.bulkPut(mapRecord(data.savingsGoals));
+          if (data.recurringTransactions?.length) await db.recurringTransactions.bulkPut(mapRecord(data.recurringTransactions));
         }
       );
 
+      queueAutoSync();
       showToast(`Data restored successfully (${mode === 'replace' ? 'Replaced' : 'Merged'})`);
     } catch (err: any) {
       showToast(err.message || 'Failed to import backup', undefined, 'error');
@@ -764,30 +1103,36 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  // RESET ALL DATA (Section 29)
+  // RESET ALL DATA FOR ACTIVE USER
   const resetAllData = async () => {
+    if (!activeUserId) return;
+    const now = new Date().toISOString();
+
     await db.transaction(
       'rw',
-      [
-        db.accounts,
-        db.transactions,
-        db.transfers,
-        db.budgets,
-        db.savingsGoals,
-        db.recurringTransactions,
-        db.aiMessages,
-      ],
+      [db.accounts, db.transactions, db.transfers, db.budgets, db.savingsGoals, db.recurringTransactions, db.aiMessages],
       async () => {
-        await db.accounts.clear();
-        await db.transactions.clear();
-        await db.transfers.clear();
-        await db.budgets.clear();
-        await db.savingsGoals.clear();
-        await db.recurringTransactions.clear();
+        if (isCloudAccount) {
+          await db.accounts.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+          await db.transactions.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+          await db.transfers.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+          await db.budgets.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+          await db.savingsGoals.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+          await db.recurringTransactions.where('user_id').equals(activeUserId).modify({ deleted_at: now, updated_at: now, sync_status: 'pending' });
+        } else {
+          await db.accounts.where('user_id').equals(activeUserId).delete();
+          await db.transactions.where('user_id').equals(activeUserId).delete();
+          await db.transfers.where('user_id').equals(activeUserId).delete();
+          await db.budgets.where('user_id').equals(activeUserId).delete();
+          await db.savingsGoals.where('user_id').equals(activeUserId).delete();
+          await db.recurringTransactions.where('user_id').equals(activeUserId).delete();
+        }
         await db.aiMessages.clear();
       }
     );
-    showToast('All financial data permanently reset to zero.');
+
+    queueAutoSync();
+    showToast('All financial data reset to zero.');
   };
 
   return (
@@ -809,6 +1154,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setShowBalance,
         isAuthenticated,
         setIsAuthenticated,
+        activeUserId,
+        isCloudAccount,
+        isCloudConfigured,
+        isOnline,
+        syncState,
+        pendingSyncCount,
+        lastSyncedAt,
+        signInWithCloud,
+        signUpWithCloud,
+        continueOfflineLocal,
+        signOut,
+        syncNow,
         user,
         updateUser,
         accounts,

@@ -1,27 +1,30 @@
 import { defineConfig, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const basePath = process.env.VITE_BASE_PATH || '/';
+
 /**
  * Generates a production Service Worker (dist/sw.js) that precaches all built
  * JS, CSS, HTML, and PWA icon assets so MoneyMate works 100% offline.
  */
-function offlinePwaPlugin(): Plugin {
+function offlinePwaPlugin(base: string): Plugin {
+  const prefix = base.endsWith('/') ? base : `${base}/`;
   return {
     name: 'moneymate-offline-pwa',
     apply: 'build',
     generateBundle(_options, bundle) {
       const precacheUrls = new Set<string>([
-        '/',
-        '/index.html',
-        '/manifest.json',
-        '/icon-192.png',
-        '/icon-512.png',
-        '/icon.svg',
+        prefix,
+        `${prefix}index.html`,
+        `${prefix}manifest.json`,
+        `${prefix}icon-192.png`,
+        `${prefix}icon-512.png`,
+        `${prefix}icon.svg`,
       ]);
 
       for (const fileName of Object.keys(bundle)) {
         if (!fileName.endsWith('.map')) {
-          precacheUrls.add('/' + fileName.replace(/^\/+/, ''));
+          precacheUrls.add(`${prefix}${fileName.replace(/^\/+/, '')}`);
         }
       }
 
@@ -29,6 +32,7 @@ function offlinePwaPlugin(): Plugin {
       const swSource = `// MoneyMate Production Offline Service Worker
 const CACHE_NAME = '${cacheVersion}';
 const PRECACHE_ASSETS = ${JSON.stringify(Array.from(precacheUrls), null, 2)};
+const INDEX_URL = '${prefix}index.html';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -59,10 +63,10 @@ self.addEventListener('fetch', (event) => {
       fetch(event.request)
         .then((res) => {
           const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, clone));
           return res;
         })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
+        .catch(() => caches.match(INDEX_URL).then((r) => r || caches.match('${prefix}')))
     );
     return;
   }
@@ -93,7 +97,8 @@ self.addEventListener('fetch', (event) => {
 }
 
 export default defineConfig({
-  plugins: [react(), offlinePwaPlugin()],
+  base: basePath,
+  plugins: [react(), offlinePwaPlugin(basePath)],
   server: {
     port: 5173,
     host: true,
