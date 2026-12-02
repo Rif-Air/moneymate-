@@ -41,7 +41,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3.5 flex items-center pointer-events-none text-brand-muted">
+            <div className="absolute right-3.5 flex items-center text-brand-muted">
               {rightIcon}
             </div>
           )}

@@ -65,5 +65,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" MoneyMate.apk --clobber
           else
-            gh release create "$TAG" MoneyMate.apk --title "MoneyMate $TAG" --notes "MoneyMate Android APK ($TAG) with official MoneyMate app icon, interactive profile photo cropper, and full-data AI Assistant."
+            gh release create "$TAG" MoneyMate.apk --title "MoneyMate $TAG" --notes "MoneyMate Android APK ($TAG) with one-tap in-app OTA updates, animated email verification, official MoneyMate icon, native photo cropper, and cloud sync."
           fi

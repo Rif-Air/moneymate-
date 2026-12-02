@@ -28,14 +28,19 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install dependencies & build PWA
+      - name: Install dependencies, build OTA bundle & GitHub Pages PWA
         env:
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm ci
-          npm run build
+          # 1) Build Capacitor root-path bundle for Android one-tap OTA updates
+          VITE_BASE_PATH=/ npm run build
+          python3 -c "import shutil; shutil.make_archive('moneymate-ota', 'zip', 'dist')"
+          # 2) Build GitHub Pages Web/PWA bundle and include moneymate-ota.zip
+          rm -rf dist
+          VITE_BASE_PATH=/${{ github.event.repository.name }}/ npm run build
+          mv moneymate-ota.zip dist/moneymate-ota.zip
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

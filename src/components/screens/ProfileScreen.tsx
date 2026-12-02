@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { useFinance } from '../../context/FinanceContext';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -27,15 +28,30 @@ import {
   APP_VERSION,
   APP_BUILD_NOTES,
   VERSION_CHECK_URL,
+  OTA_BUNDLE_URL,
   LATEST_APK_URL,
 } from '../../version';
 
 interface RemoteVersionInfo {
   version: string;
+  otaBundleUrl?: string;
   apkUrl?: string;
   releasePage?: string;
   notes?: string;
   builtAt?: string;
+}
+
+function isVersionNewer(remote: string, current: string): boolean {
+  const rParts = remote.split('.').map(n => parseInt(n, 10) || 0);
+  const cParts = current.split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(rParts.length, cParts.length);
+  for (let i = 0; i < len; i++) {
+    const r = rParts[i] ?? 0;
+    const c = cParts[i] ?? 0;
+    if (r > c) return true;
+    if (r < c) return false;
+  }
+  return false;
 }
 
 const CROP_VIEW_SIZE = 240;
@@ -99,6 +115,8 @@ export const ProfileScreen: React.FC = () => {
   const [remoteVersion, setRemoteVersion] = useState<RemoteVersionInfo | null>(null);
   const [updateError, setUpdateError] = useState('');
   const [isUpdatingPwa, setIsUpdatingPwa] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateStatusText, setUpdateStatusText] = useState('');
 
   useEffect(() => {
     setName(user.name);
@@ -130,7 +148,7 @@ export const ProfileScreen: React.FC = () => {
     }
   }, [isOnline]);
 
-  const hasNewerVersion = !!(remoteVersion && remoteVersion.version && remoteVersion.version !== APP_VERSION);
+  const hasNewerVersion = !!(remoteVersion?.version && isVersionNewer(remoteVersion.version, APP_VERSION));
 
   const openCropperWithSource = async (src: string) => {
     setPhotoError('');
@@ -265,9 +283,59 @@ export const ProfileScreen: React.FC = () => {
     syncNow();
   };
 
-  const handlePwaUpdateAndReload = async () => {
+  const handleAppUpdateAndRefresh = async () => {
+    if (!navigator.onLine) {
+      setUpdateError('Please connect to the internet to download and apply the update.');
+      return;
+    }
+
     setIsUpdatingPwa(true);
+    setUpdateError('');
+    setUpdateProgress(null);
+    setUpdateStatusText('Checking latest build...');
+
+    let downloadListener: { remove: () => Promise<void> } | null = null;
     try {
+      // Always fetch fresh metadata so users get the newest build immediately
+      let meta: RemoteVersionInfo | null = remoteVersion;
+      try {
+        const res = await fetch(`${VERSION_CHECK_URL}?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          meta = (await res.json()) as RemoteVersionInfo;
+          setRemoteVersion(meta);
+        }
+      } catch {
+        // Keep previously fetched meta if transient hiccup
+      }
+
+      if (Capacitor.isNativePlatform()) {
+        const targetVersion = meta?.version || APP_VERSION;
+        const bundleUrl = meta?.otaBundleUrl || OTA_BUNDLE_URL;
+
+        setUpdateStatusText(`Downloading v${targetVersion} in-app...`);
+        setUpdateProgress(5);
+        downloadListener = await CapacitorUpdater.addListener('download', (info) => {
+          setUpdateProgress(info.percent);
+        });
+
+        // Use unique bundle version key if refreshing same version so Capgo always downloads fresh assets
+        const bundleTag = isVersionNewer(targetVersion, APP_VERSION)
+          ? targetVersion
+          : `${targetVersion}-${Date.now()}`;
+
+        const bundle = await CapacitorUpdater.download({
+          url: `${bundleUrl}?t=${Date.now()}`,
+          version: bundleTag,
+        });
+
+        setUpdateProgress(100);
+        setUpdateStatusText('Installing & reloading...');
+        await CapacitorUpdater.set({ id: bundle.id });
+        return;
+      }
+
+      // Laptop / Web PWA update flow
+      setUpdateStatusText('Refreshing web cache...');
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) await reg.update();
@@ -276,8 +344,20 @@ export const ProfileScreen: React.FC = () => {
         const keys = await caches.keys();
         await Promise.all(keys.map(k => caches.delete(k)));
       }
-    } finally {
       window.location.reload();
+    } catch (err: any) {
+      setUpdateError(
+        err?.message
+          ? `Could not auto-update (${err.message}). Try again or use APK download below.`
+          : 'Auto-update failed. Please check internet and try again.'
+      );
+      setIsUpdatingPwa(false);
+      setUpdateProgress(null);
+      setUpdateStatusText('');
+    } finally {
+      if (downloadListener) {
+        downloadListener.remove().catch(() => {});
+      }
     }
   };
 
@@ -414,30 +494,57 @@ export const ProfileScreen: React.FC = () => {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-brand-border/50">
-          <a
-            href={remoteVersion?.apkUrl || LATEST_APK_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-hover shadow-sm transition-all active:scale-[0.98]"
-          >
-            <Smartphone size={15} />
-            <span>
-              {hasNewerVersion
-                ? `Download New APK (v${remoteVersion?.version})`
-                : `Download Latest APK (v${remoteVersion?.version || APP_VERSION})`}
-            </span>
-          </a>
+        <div className="space-y-3 pt-2 border-t border-brand-border/50">
+          {isUpdatingPwa && updateProgress !== null && (
+            <div className="space-y-1.5 p-3 rounded-xl bg-brand-mint/40 border border-brand-mintDark/60">
+              <div className="flex items-center justify-between text-xs font-bold text-brand-primary">
+                <span>{updateStatusText || 'Updating MoneyMate...'}</span>
+                <span className="font-mono">{updateProgress}%</span>
+              </div>
+              <div className="w-full h-2 bg-white rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-brand-primary rounded-full transition-all duration-200"
+                  style={{ width: `${Math.min(100, Math.max(5, updateProgress))}%` }}
+                />
+              </div>
+            </div>
+          )}
 
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={handlePwaUpdateAndReload}
-            isLoading={isUpdatingPwa}
-            leftIcon={<ArrowUpCircle size={15} />}
-          >
-            {hasNewerVersion ? 'Update & Reload App' : 'Refresh App Cache'}
-          </Button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleAppUpdateAndRefresh}
+              isLoading={isUpdatingPwa}
+              leftIcon={<ArrowUpCircle size={16} />}
+            >
+              {Capacitor.isNativePlatform()
+                ? hasNewerVersion
+                  ? `Update Android to v${remoteVersion?.version}`
+                  : 'Update Android & Refresh'
+                : hasNewerVersion
+                ? `Update & Refresh to v${remoteVersion?.version}`
+                : 'Refresh App Cache'}
+            </Button>
+
+            <a
+              href={remoteVersion?.apkUrl || LATEST_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-brand-border text-brand-dark text-xs font-bold hover:bg-gray-50 transition-all active:scale-[0.98]"
+            >
+              <Smartphone size={15} className="text-brand-primary" />
+              <span>
+                Download APK ({`v${remoteVersion?.version || APP_VERSION}`})
+              </span>
+            </a>
+          </div>
+
+          {Capacitor.isNativePlatform() && (
+            <p className="text-[11px] text-brand-muted leading-relaxed">
+              Tap <strong>Update Android &amp; Refresh</strong> to install new updates directly inside MoneyMate — no APK download or Play Protect prompt needed.
+            </p>
+          )}
         </div>
       </Card>
 

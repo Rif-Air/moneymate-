@@ -74,6 +74,7 @@ interface FinanceContextType {
   lastSyncedAt: string | null;
   signInWithCloud: (email: string, password: string) => Promise<{ error?: string }>;
   signUpWithCloud: (name: string, email: string, password: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
+  resendVerificationEmail: (email: string) => Promise<{ error?: string }>;
   continueOfflineLocal: (name?: string) => Promise<void>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -373,6 +374,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return {};
   };
 
+  const getEmailRedirectUrl = () => {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.origin.startsWith('http') &&
+      !window.location.hostname.includes('localhost') &&
+      window.location.hostname !== '127.0.0.1'
+    ) {
+      return `${window.location.origin}${window.location.pathname}`;
+    }
+    return 'https://rif-air.github.io/moneymate-/';
+  };
+
   const signUpWithCloud = async (
     name: string,
     email: string,
@@ -386,12 +399,18 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       email: email.trim(),
       password,
       options: {
+        emailRedirectTo: getEmailRedirectUrl(),
         data: { name: name.trim() },
       },
     });
 
     if (error) {
       return { error: error.message };
+    }
+
+    // Supabase returns empty identities if this email is already registered with confirmation enabled
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      return { error: 'An account with this email already exists. Please Sign In instead.' };
     }
 
     if (data.user && !data.session) {
@@ -409,6 +428,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         theme: 'light',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        sync_status: 'pending',
       });
       setActiveUserId(uid);
       setIsAuthenticated(true);
@@ -417,6 +437,23 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       showToast('Account created! Welcome to MoneyMate');
     }
 
+    return {};
+  };
+
+  const resendVerificationEmail = async (email: string): Promise<{ error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required to resend verification email.' };
+
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: {
+        emailRedirectTo: getEmailRedirectUrl(),
+      },
+    });
+
+    if (error) return { error: error.message };
     return {};
   };
 
@@ -1166,6 +1203,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         lastSyncedAt,
         signInWithCloud,
         signUpWithCloud,
+        resendVerificationEmail,
         continueOfflineLocal,
         signOut,
         syncNow,

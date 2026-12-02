@@ -1,10 +1,21 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
+import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import App from './App';
 import './index.css';
 
-// Register offline Service Worker in production builds
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Confirm OTA bundle health immediately on native Android/iOS so CapacitorUpdater never rolls back
+if (Capacitor.isNativePlatform()) {
+  CapacitorUpdater.notifyAppReady().catch(() => {});
+  // Ensure no legacy Service Worker caches interfere with native OTA bundle reloads
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((reg) => reg.unregister().catch(() => {}));
+    }).catch(() => {});
+  }
+} else if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Register offline Service Worker only for Web / Laptop PWA builds
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch((err) => {
       console.warn('Service worker registration failed:', err);

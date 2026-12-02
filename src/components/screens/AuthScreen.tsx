@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFinance } from '../../context/FinanceContext';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -11,6 +11,14 @@ import {
   WifiOff,
   CheckCircle2,
   Settings2,
+  Eye,
+  EyeOff,
+  MailCheck,
+  Sparkles,
+  RefreshCw,
+  ArrowLeft,
+  Inbox,
+  MousePointerClick,
 } from 'lucide-react';
 import { getSupabaseConfig, saveSupabaseConfig } from '../../lib/supabase';
 import { BrandLogo } from '../ui/BrandLogo';
@@ -19,6 +27,7 @@ export const AuthScreen: React.FC = () => {
   const {
     signInWithCloud,
     signUpWithCloud,
+    resendVerificationEmail,
     continueOfflineLocal,
     isCloudConfigured,
     isOnline,
@@ -29,9 +38,23 @@ export const AuthScreen: React.FC = () => {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
+
+  // Animated Email Verification View State
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resendSuccess, setResendSuccess] = useState('');
+  const [verifyNotice, setVerifyNotice] = useState('');
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   // Optional inline Cloud Sync config if env vars weren't baked into build
   const [showCloudSetup, setShowCloudSetup] = useState(false);
@@ -74,7 +97,12 @@ export const AuthScreen: React.FC = () => {
     setIsLoading(false);
 
     if (res.error) {
-      setErrors({ form: res.error });
+      if (/not confirmed|confirm/i.test(res.error)) {
+        setPendingVerificationEmail(email.trim());
+        setVerifyNotice('Your email is not verified yet. Please click the confirmation link in your email inbox first.');
+      } else {
+        setErrors({ form: res.error });
+      }
     }
   };
 
@@ -101,10 +129,193 @@ export const AuthScreen: React.FC = () => {
     if (res.error) {
       setErrors({ form: res.error });
     } else if (res.needsConfirmation) {
-      setInfoMessage('Check your email inbox to confirm your account, then sign in.');
-      setMode('signin');
+      setPendingVerificationEmail(email.trim());
+      setVerifyNotice('');
+      setResendSuccess('');
     }
   };
+
+  const handleConfirmedCheckSignIn = async () => {
+    if (!pendingVerificationEmail) return;
+    setVerifyNotice('');
+    if (password) {
+      setIsLoading(true);
+      const res = await signInWithCloud(pendingVerificationEmail, password);
+      setIsLoading(false);
+      if (res.error) {
+        if (/not confirmed|confirm/i.test(res.error)) {
+          setVerifyNotice('Still waiting for email confirmation — please tap the link inside your email inbox (or Spam folder) first.');
+        } else {
+          setPendingVerificationEmail(null);
+          setMode('signin');
+          setErrors({ form: res.error });
+        }
+      }
+    } else {
+      setPendingVerificationEmail(null);
+      setMode('signin');
+      setInfoMessage('Great! Enter your password below to sign in.');
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingVerificationEmail || resendCooldown > 0) return;
+    setResendingEmail(true);
+    setResendSuccess('');
+    setVerifyNotice('');
+    const res = await resendVerificationEmail(pendingVerificationEmail);
+    setResendingEmail(false);
+    if (res.error) {
+      setVerifyNotice(res.error);
+    } else {
+      setResendSuccess('A new confirmation email has been sent! Check your Inbox & Spam folder.');
+      setResendCooldown(30);
+    }
+  };
+
+  if (pendingVerificationEmail) {
+    return (
+      <div className="min-h-screen bg-brand-bg flex items-center justify-center p-4 md:p-8 select-none">
+        <div className="w-full max-w-md bg-white rounded-3xl border border-brand-border/80 shadow-modal p-6 md:p-8 animate-page-enter relative overflow-hidden">
+          <div className="absolute -top-20 -right-20 w-44 h-44 bg-brand-mint/70 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-20 -left-20 w-44 h-44 bg-emerald-100/60 rounded-full blur-3xl pointer-events-none" />
+
+          {/* Animated Envelope Illustration */}
+          <div className="relative flex flex-col items-center text-center pt-2">
+            <div className="relative mb-5">
+              <div className="absolute inset-0 rounded-full bg-brand-primary/20 animate-ping" />
+              <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-500 to-brand-primary text-white flex items-center justify-center shadow-lg shadow-brand-primary/30 animate-float-slow">
+                <MailCheck size={36} />
+              </div>
+              <div className="absolute -top-1.5 -right-1.5 w-7 h-7 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center shadow-md border-2 border-white animate-bounce">
+                <Sparkles size={14} />
+              </div>
+            </div>
+
+            <span className="text-[11px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-brand-mint text-brand-primary mb-2">
+              One Final Step
+            </span>
+
+            <h2 className="text-2xl font-black text-brand-dark tracking-tight">
+              Confirm Your Email
+            </h2>
+            <p className="text-xs text-brand-muted mt-1.5 leading-relaxed max-w-xs">
+              We sent a verification link to your email address. Please confirm it to activate your private cloud sync:
+            </p>
+
+            <div className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs font-bold text-brand-primary break-all max-w-full">
+              {pendingVerificationEmail}
+            </div>
+          </div>
+
+          {/* Animated 3-Step Visual Guide */}
+          <div className="mt-6 space-y-2.5">
+            <div
+              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
+              style={{ animationDelay: '60ms' }}
+            >
+              <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
+                <Inbox size={15} />
+              </div>
+              <div className="text-left">
+                <p className="text-xs font-bold text-brand-dark">1. Open Your Email Inbox</p>
+                <p className="text-[11px] text-brand-muted">
+                  Open Gmail or your mail app (check <strong>Spam</strong> or <strong>Promotions</strong> if not seen).
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
+              style={{ animationDelay: '140ms' }}
+            >
+              <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
+                <MousePointerClick size={15} />
+              </div>
+              <div className="text-left">
+                <p className="text-xs font-bold text-brand-dark">2. Tap "Confirm Your Mail"</p>
+                <p className="text-[11px] text-brand-muted">
+                  Click the verification link inside the MoneyMate confirmation message.
+                </p>
+              </div>
+            </div>
+
+            <div
+              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
+              style={{ animationDelay: '220ms' }}
+            >
+              <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
+                <CheckCircle2 size={15} />
+              </div>
+              <div className="text-left">
+                <p className="text-xs font-bold text-brand-dark">3. Come Back &amp; Sign In</p>
+                <p className="text-[11px] text-brand-muted">
+                  Tap the button below once confirmed to unlock Phone ↔ Laptop cloud sync.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {verifyNotice && (
+            <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+              {verifyNotice}
+            </div>
+          )}
+
+          {resendSuccess && (
+            <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
+              <CheckCircle2 size={15} className="text-financial-positive shrink-0" />
+              <span>{resendSuccess}</span>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="mt-6 space-y-2.5 relative z-10">
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={handleConfirmedCheckSignIn}
+              isLoading={isLoading}
+              leftIcon={<CheckCircle2 size={17} />}
+            >
+              I&apos;ve Confirmed — Sign In Now
+            </Button>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResendVerification}
+                isLoading={resendingEmail}
+                disabled={resendCooldown > 0 || !isOnline}
+                leftIcon={<RefreshCw size={13} />}
+              >
+                {resendCooldown > 0 ? `Resend (${resendCooldown}s)` : 'Resend Email'}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPendingVerificationEmail(null);
+                  setVerifyNotice('');
+                  setResendSuccess('');
+                  setMode('signin');
+                }}
+                leftIcon={<ArrowLeft size={13} />}
+              >
+                Back to Sign In
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-brand-bg flex items-center justify-center p-4 md:p-8 select-none">
@@ -190,9 +401,8 @@ export const AuthScreen: React.FC = () => {
                   setMode('signin');
                   setErrors({});
                 }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
-                  mode === 'signin' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
-                }`}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signin' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
+                  }`}
               >
                 Sign In
               </button>
@@ -202,9 +412,8 @@ export const AuthScreen: React.FC = () => {
                   setMode('signup');
                   setErrors({});
                 }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
-                  mode === 'signup' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
-                }`}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signup' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
+                  }`}
               >
                 Create Account
               </button>
@@ -237,11 +446,22 @@ export const AuthScreen: React.FC = () => {
 
                 <Input
                   label="Password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   placeholder="Enter your password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   leftIcon={<Lock size={16} />}
+                  rightIcon={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(p => !p)}
+                      className="text-brand-muted hover:text-brand-dark p-0.5"
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  }
                   error={errors.password}
                 />
 
@@ -279,17 +499,28 @@ export const AuthScreen: React.FC = () => {
 
                 <Input
                   label="Password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   placeholder="At least 6 characters"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   leftIcon={<Lock size={16} />}
+                  rightIcon={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(p => !p)}
+                      className="text-brand-muted hover:text-brand-dark p-0.5"
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  }
                   error={errors.password}
                 />
 
                 <Input
                   label="Confirm Password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   placeholder="Repeat your password"
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}

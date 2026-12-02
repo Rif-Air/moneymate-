@@ -34,9 +34,10 @@ function offlinePwaPlugin(base: string): Plugin {
       const versionMeta = {
         version: pkg.version,
         builtAt: new Date().toISOString(),
+        otaBundleUrl: 'https://rif-air.github.io/moneymate-/moneymate-ota.zip',
         apkUrl: 'https://github.com/Rif-Air/moneymate-/releases/latest/download/MoneyMate.apk',
         releasePage: 'https://github.com/Rif-Air/moneymate-/releases/latest',
-        notes: 'Native Android photo picker, pixel-accurate face cropper, and reliable Laptop <-> Phone profile photo sync',
+        notes: 'One-tap Android OTA in-app updates (no APK reinstall needed) & animated email verification flow',
       };
 
       this.emitFile({
