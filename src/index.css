@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-brand-border;
+  }
+
+  body {
+    @apply bg-brand-bg text-brand-dark font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Custom smooth transitions & animations */
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+/* Print styles for Financial Reports */
+@media print {
+  body {
+    background: white !important;
+  }
+  aside, nav, header, button {
+    display: none !important;
+  }
+}

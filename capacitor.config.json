@@ -1,0 +1,9 @@
+{
+  "appId": "io.moneymate.app",
+  "appName": "MoneyMate",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
