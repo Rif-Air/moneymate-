@@ -49,6 +49,7 @@ export const AuthScreen: React.FC = () => {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendSuccess, setResendSuccess] = useState('');
   const [verifyNotice, setVerifyNotice] = useState('');
+  const [rateLimitNotice, setRateLimitNotice] = useState(false);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -108,8 +109,10 @@ export const AuthScreen: React.FC = () => {
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setErrors({});
     setInfoMessage('');
+    setRateLimitNotice(false);
     const newErrors: Record<string, string> = {};
 
     if (!fullName.trim()) newErrors.name = 'Full name is required';
@@ -127,7 +130,11 @@ export const AuthScreen: React.FC = () => {
     setIsLoading(false);
 
     if (res.error) {
-      setErrors({ form: res.error });
+      if (/rate\s*limit|too\s*many|429/i.test(res.error)) {
+        setRateLimitNotice(true);
+      } else {
+        setErrors({ form: res.error });
+      }
     } else if (res.needsConfirmation) {
       setPendingVerificationEmail(email.trim());
       setVerifyNotice('');
@@ -166,10 +173,15 @@ export const AuthScreen: React.FC = () => {
     const res = await resendVerificationEmail(pendingVerificationEmail);
     setResendingEmail(false);
     if (res.error) {
-      setVerifyNotice(res.error);
+      if (/rate\s*limit|too\s*many|429/i.test(res.error)) {
+        setVerifyNotice('Hourly email quota reached on free server (2 emails/hr). Please wait a little while or enable Custom SMTP in Supabase.');
+        setResendCooldown(60);
+      } else {
+        setVerifyNotice(res.error);
+      }
     } else {
       setResendSuccess('A new confirmation email has been sent! Check your Inbox & Spam folder.');
-      setResendCooldown(30);
+      setResendCooldown(60);
     }
   };
 
@@ -400,6 +412,7 @@ export const AuthScreen: React.FC = () => {
                 onClick={() => {
                   setMode('signin');
                   setErrors({});
+                  setRateLimitNotice(false);
                 }}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signin' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
                   }`}
@@ -411,6 +424,7 @@ export const AuthScreen: React.FC = () => {
                 onClick={() => {
                   setMode('signup');
                   setErrors({});
+                  setRateLimitNotice(false);
                 }}
                 className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signup' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
                   }`}
@@ -423,6 +437,36 @@ export const AuthScreen: React.FC = () => {
               <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
                 <CheckCircle2 size={16} className="text-financial-positive shrink-0" />
                 <span>{infoMessage}</span>
+              </div>
+            )}
+
+            {rateLimitNotice && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2 animate-page-enter">
+                <p className="font-extrabold text-amber-900">
+                  Hourly Verification Email Limit Reached
+                </p>
+                <p className="text-[11px] text-amber-800 leading-relaxed">
+                  Supabase&apos;s default mail server allows <strong>2 verification emails per hour</strong>. To remove this limit permanently, connect Custom SMTP (e.g. free Gmail/Brevo) or turn off &ldquo;Confirm email&rdquo; in Supabase Authentication settings.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRateLimitNotice(false);
+                      setMode('signin');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors"
+                  >
+                    Already Verified? Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => continueOfflineLocal(fullName || undefined)}
+                    className="px-2.5 py-1 rounded-lg bg-brand-primary text-white text-[11px] font-bold hover:bg-brand-hover transition-colors"
+                  >
+                    Use Offline Now
+                  </button>
+                </div>
               </div>
             )}
 
