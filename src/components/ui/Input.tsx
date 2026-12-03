@@ -33,6 +33,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               'w-full px-4 py-2.5 bg-white text-brand-dark rounded-xl border border-brand-border/80',
               'text-sm transition-all duration-150 placeholder:text-gray-400',
               'focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary',
+              'disabled:bg-gray-50 disabled:text-brand-muted disabled:cursor-not-allowed',
               leftIcon && 'pl-10',
               rightIcon && 'pr-10',
               error && 'border-financial-negative focus:ring-financial-negative/20 focus:border-financial-negative',

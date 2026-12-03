@@ -74,6 +74,13 @@ interface FinanceContextType {
   lastSyncedAt: string | null;
   signInWithCloud: (email: string, password: string) => Promise<{ error?: string }>;
   signUpWithCloud: (name: string, email: string, password: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
+  signInWithGoogle: () => Promise<{ error?: string }>;
+  sendEmailOtp: (email: string) => Promise<{ error?: string }>;
+  verifyEmailOtp: (email: string, token: string) => Promise<{ error?: string }>;
+  changeCloudCredentials: (updates: {
+    newEmail?: string;
+    newPassword?: string;
+  }) => Promise<{ error?: string; emailConfirmationPending?: boolean; message?: string }>;
   resendVerificationEmail: (email: string) => Promise<{ error?: string }>;
   continueOfflineLocal: (name?: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -291,34 +298,64 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }, 800);
   }, [isCloudAccount, refreshPendingCount, syncNow]);
 
-  // Check existing Supabase session on load & auto-sync when online
+  const activateCloudUser = useCallback(async (sessionUser: any, preferredName?: string) => {
+    const uid = sessionUser.id as string;
+    const resolvedName =
+      preferredName?.trim() ||
+      (sessionUser.user_metadata?.full_name as string) ||
+      (sessionUser.user_metadata?.name as string) ||
+      sessionUser.email?.split('@')[0] ||
+      'User';
+    const resolvedEmail = (sessionUser.email as string) || '';
+    const avatarUrl = (sessionUser.user_metadata?.avatar_url as string) || undefined;
+
+    const existing = await db.users.get(uid);
+    if (!existing) {
+      await db.users.put({
+        id: uid,
+        name: resolvedName,
+        email: resolvedEmail,
+        profile_image: avatarUrl,
+        currency: 'LKR',
+        language: 'en',
+        theme: 'light',
+        created_at: new Date().toISOString(),
+        updated_at: '1970-01-01T00:00:00.000Z',
+        sync_status: 'synced',
+      });
+    } else if (resolvedEmail && existing.email !== resolvedEmail) {
+      await db.users.update(uid, { email: resolvedEmail, sync_status: 'pending' });
+    }
+
+    setActiveUserId(uid);
+    setIsAuthenticated(true);
+    setCurrentScreen(prev =>
+      prev === 'splash' || prev === 'onboarding' || prev === 'auth' ? 'dashboard' : prev
+    );
+    return uid;
+  }, []);
+
+  // Check existing Supabase session & listen for OAuth / OTP / email confirmation logins
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
     supabase.auth.getSession().then(({ data }) => {
-      const sessionUser = data.session?.user;
-      if (sessionUser) {
-        setActiveUserId(sessionUser.id);
-        setIsAuthenticated(true);
-        db.users.get(sessionUser.id).then(existing => {
-          if (!existing) {
-            db.users.put({
-              id: sessionUser.id,
-              name: (sessionUser.user_metadata?.name as string) || sessionUser.email?.split('@')[0] || 'User',
-              email: sessionUser.email || '',
-              currency: 'LKR',
-              language: 'en',
-              theme: 'light',
-              created_at: new Date().toISOString(),
-              updated_at: '1970-01-01T00:00:00.000Z',
-              sync_status: 'synced',
-            });
-          }
-        });
+      if (data.session?.user) {
+        activateCloudUser(data.session.user);
       }
     });
-  }, []);
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED')) {
+        activateCloudUser(session.user);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, [activateCloudUser]);
 
   // Auto-sync on coming online or logging into cloud account
   useEffect(() => {
@@ -350,24 +387,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return { error: error?.message || 'Sign in failed' };
     }
 
-    const uid = data.user.id;
-    const existingProfile = await db.users.get(uid);
-    if (!existingProfile) {
-      await db.users.put({
-        id: uid,
-        name: (data.user.user_metadata?.name as string) || email.split('@')[0],
-        email: data.user.email || email,
-        currency: 'LKR',
-        language: 'en',
-        theme: 'light',
-        created_at: new Date().toISOString(),
-        updated_at: '1970-01-01T00:00:00.000Z',
-        sync_status: 'synced',
-      });
-    }
-
-    setActiveUserId(uid);
-    setIsAuthenticated(true);
+    const uid = await activateCloudUser(data.user);
     setCurrentScreen('dashboard');
     await syncAllUserData(uid);
     showToast('Signed in & synced your personal data');
@@ -455,6 +475,111 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     if (error) return { error: error.message };
     return {};
+  };
+
+  const signInWithGoogle = async (): Promise<{ error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required for Google Sign-In.' };
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: getEmailRedirectUrl(),
+      },
+    });
+
+    if (error) return { error: error.message };
+    return {};
+  };
+
+  const sendEmailOtp = async (email: string): Promise<{ error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required to send an OTP code.' };
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: getEmailRedirectUrl(),
+      },
+    });
+
+    if (error) return { error: error.message };
+    return {};
+  };
+
+  const verifyEmailOtp = async (email: string, token: string): Promise<{ error?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
+    if (!navigator.onLine) return { error: 'Internet connection is required to verify OTP.' };
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: token.trim(),
+      type: 'email',
+    });
+
+    if (error || !data.user) {
+      return { error: error?.message || 'Invalid or expired OTP code.' };
+    }
+
+    const uid = await activateCloudUser(data.user);
+    setCurrentScreen('dashboard');
+    await syncAllUserData(uid);
+    showToast('Signed in via Email OTP & synced!');
+    return {};
+  };
+
+  const changeCloudCredentials = async (updates: {
+    newEmail?: string;
+    newPassword?: string;
+  }): Promise<{ error?: string; emailConfirmationPending?: boolean; message?: string }> => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !isCloudAccount) {
+      return { error: 'Sign in with a Cloud account to change login email or password.' };
+    }
+    if (!navigator.onLine) {
+      return { error: 'Internet connection is required to update login credentials.' };
+    }
+
+    const payload: { email?: string; password?: string } = {};
+    if (updates.newEmail?.trim()) payload.email = updates.newEmail.trim();
+    if (updates.newPassword) payload.password = updates.newPassword;
+
+    if (!payload.email && !payload.password) {
+      return { error: 'Enter a new email or password first.' };
+    }
+
+    const { data, error } = await supabase.auth.updateUser(payload);
+    if (error) {
+      return { error: error.message };
+    }
+
+    if (payload.email) {
+      const updatedImmediately = data.user?.email?.toLowerCase() === payload.email.toLowerCase();
+      if (updatedImmediately) {
+        await db.users.update(activeUserId, {
+          email: payload.email,
+          updated_at: new Date().toISOString(),
+          sync_status: 'pending',
+        });
+        syncNow();
+        return {
+          message: payload.password
+            ? 'Login email & password updated! Use them on any device.'
+            : 'Login email updated! Use your new email on any device.',
+        };
+      }
+      return {
+        emailConfirmationPending: true,
+        message: 'Check your new email inbox to confirm the email address change.',
+      };
+    }
+
+    showToast('Password updated across all devices!');
+    return { message: 'Password updated! Use your new password when signing in on any device.' };
   };
 
   const continueOfflineLocal = async (name?: string) => {
@@ -1203,6 +1328,10 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         lastSyncedAt,
         signInWithCloud,
         signUpWithCloud,
+        signInWithGoogle,
+        sendEmailOtp,
+        verifyEmailOtp,
+        changeCloudCredentials,
         resendVerificationEmail,
         continueOfflineLocal,
         signOut,

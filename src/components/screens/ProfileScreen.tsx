@@ -23,6 +23,11 @@ import {
   ZoomOut,
   Move,
   RotateCcw,
+  KeyRound,
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   APP_VERSION,
@@ -92,12 +97,24 @@ export const ProfileScreen: React.FC = () => {
     signOut,
     isOnline,
     syncNow,
+    isCloudAccount,
+    changeCloudCredentials,
   } = useFinance();
 
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [isSaved, setIsSaved] = useState(false);
   const [photoError, setPhotoError] = useState('');
+
+  // Cloud Login Email & Password Change State
+  const [newLoginEmail, setNewLoginEmail] = useState(user.email);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [updatingEmail, setUpdatingEmail] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [credError, setCredError] = useState('');
+  const [credSuccess, setCredSuccess] = useState('');
 
   const profileInputRef = useRef<HTMLInputElement>(null);
 
@@ -121,6 +138,7 @@ export const ProfileScreen: React.FC = () => {
   useEffect(() => {
     setName(user.name);
     setEmail(user.email);
+    setNewLoginEmail(user.email);
   }, [user.name, user.email]);
 
   const checkForUpdates = async () => {
@@ -367,11 +385,64 @@ export const ProfileScreen: React.FC = () => {
 
     await updateUser({
       name: name.trim(),
-      email: email.trim(),
+      ...(!isCloudAccount ? { email: email.trim() } : {}),
     });
 
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2000);
+  };
+
+  const handleUpdateCloudEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredError('');
+    setCredSuccess('');
+
+    const trimmed = newLoginEmail.trim();
+    if (!trimmed || !trimmed.includes('@')) {
+      setCredError('Please enter a valid email address.');
+      return;
+    }
+    if (trimmed.toLowerCase() === (user.email || '').toLowerCase()) {
+      setCredError('Enter a different email address to update.');
+      return;
+    }
+
+    setUpdatingEmail(true);
+    const res = await changeCloudCredentials({ newEmail: trimmed });
+    setUpdatingEmail(false);
+
+    if (res.error) {
+      setCredError(res.error);
+    } else {
+      setCredSuccess(res.message || 'Login email updated!');
+    }
+  };
+
+  const handleUpdateCloudPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredError('');
+    setCredSuccess('');
+
+    if (!newPassword || newPassword.length < 6) {
+      setCredError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setCredError('New passwords do not match.');
+      return;
+    }
+
+    setUpdatingPassword(true);
+    const res = await changeCloudCredentials({ newPassword });
+    setUpdatingPassword(false);
+
+    if (res.error) {
+      setCredError(res.error);
+    } else {
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setCredSuccess(res.message || 'Password updated! Use it on all devices.');
+    }
   };
 
   return (
@@ -559,12 +630,22 @@ export const ProfileScreen: React.FC = () => {
               onChange={e => setName(e.target.value)}
               required
             />
-            <Input
-              label="Email Address"
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-            />
+            {!isCloudAccount ? (
+              <Input
+                label="Email Address"
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+              />
+            ) : (
+              <Input
+                label="Current Cloud Email"
+                type="email"
+                value={user.email}
+                disabled
+                helperText="Change login email below so all devices sync"
+              />
+            )}
           </div>
 
           <div className="pt-2 flex items-center justify-between">
@@ -585,6 +666,108 @@ export const ProfileScreen: React.FC = () => {
           </div>
         </form>
       </Card>
+
+      {/* Cloud Login Email & Password Management */}
+      {isCloudAccount && (
+        <Card className="p-6 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0">
+              <KeyRound size={20} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-brand-dark">Change Login Email &amp; Password</h3>
+              <p className="text-xs text-brand-muted">
+                Update your credentials here — use the new email or password when signing in from another Phone or Laptop.
+              </p>
+            </div>
+          </div>
+
+          {credError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-financial-negative font-semibold">
+              {credError}
+            </div>
+          )}
+
+          {credSuccess && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
+              <CheckCircle2 size={15} className="text-financial-positive shrink-0" />
+              <span>{credSuccess}</span>
+            </div>
+          )}
+
+          {/* Change Email Form */}
+          <form onSubmit={handleUpdateCloudEmail} className="space-y-3 pt-2 border-t border-brand-border/60">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="flex-1">
+                <Input
+                  label="New Login Email"
+                  type="email"
+                  placeholder="newemail@example.com"
+                  value={newLoginEmail}
+                  onChange={e => setNewLoginEmail(e.target.value)}
+                  leftIcon={<Mail size={15} />}
+                />
+              </div>
+              <Button
+                type="submit"
+                variant="secondary"
+                size="md"
+                isLoading={updatingEmail}
+                disabled={!isOnline}
+                className="shrink-0"
+              >
+                Update Email
+              </Button>
+            </div>
+          </form>
+
+          {/* Change Password Form */}
+          <form onSubmit={handleUpdateCloudPassword} className="space-y-3 pt-4 border-t border-brand-border/60">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="New Password"
+                type={showNewPassword ? 'text' : 'password'}
+                placeholder="At least 6 characters"
+                value={newPassword}
+                onChange={e => setNewPassword(e.target.value)}
+                leftIcon={<Lock size={15} />}
+                rightIcon={
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword(p => !p)}
+                    className="text-brand-muted hover:text-brand-dark p-0.5"
+                    tabIndex={-1}
+                    aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                }
+              />
+              <Input
+                label="Confirm New Password"
+                type={showNewPassword ? 'text' : 'password'}
+                placeholder="Repeat new password"
+                value={confirmNewPassword}
+                onChange={e => setConfirmNewPassword(e.target.value)}
+                leftIcon={<Lock size={15} />}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                isLoading={updatingPassword}
+                disabled={!isOnline}
+                leftIcon={<KeyRound size={15} />}
+              >
+                Update Password
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {/* Quick Security & Data Actions */}
       <Card className="p-6 divide-y divide-brand-border/60">

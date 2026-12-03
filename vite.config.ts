@@ -37,7 +37,7 @@ function offlinePwaPlugin(base: string): Plugin {
         otaBundleUrl: 'https://rif-air.github.io/moneymate-/moneymate-ota.zip',
         apkUrl: 'https://github.com/Rif-Air/moneymate-/releases/latest/download/MoneyMate.apk',
         releasePage: 'https://github.com/Rif-Air/moneymate-/releases/latest',
-        notes: 'Friendly email rate-limit guidance, 1-tap OTA updates, and animated email verification flow',
+        notes: 'Google Sign-In, Email 6-digit OTP login, Change Login Email & Password in Profile, and 1-tap OTA updates',
       };
 
       this.emitFile({
