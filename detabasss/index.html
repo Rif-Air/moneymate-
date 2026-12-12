@@ -785,9 +785,9 @@
             allLogs = [];
           }
 
-          if (!isServiceMode && allUsers.length <= 1) {
+          if (!pErr && !isServiceMode && allUsers.length <= 1) {
             $('data-warning').innerHTML =
-              'Only 1 profile is currently visible. To backfill and view <strong>all existing signed-in users</strong>, run <code class="font-mono">detabasss/database-setup.sql</code> in Supabase SQL Editor or connect via the <strong>Service Role Key</strong> tab.';
+              'Only your own profile (or 0 profiles) is visible. If other users already signed in, run <code class="font-mono">detabasss/database-setup.sql</code> in Supabase SQL Editor to backfill all users from <code class="font-mono">auth.users</code>.';
             $('data-warning').classList.remove('hidden');
           }
 
