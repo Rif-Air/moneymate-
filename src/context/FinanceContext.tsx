@@ -13,8 +13,11 @@ import {
   AccountType,
 } from '../db/db';
 import { Category, DEFAULT_CATEGORIES } from '../types';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { App as CapApp } from '@capacitor/app';
 import { getSupabaseClient, getSupabaseConfig } from '../lib/supabase';
-import { syncAllUserData, getPendingSyncCount } from '../services/syncService';
+import { syncAllUserData, getPendingSyncCount, recordUserLoginActivity } from '../services/syncService';
 
 export type ScreenType =
   | 'splash'
@@ -75,8 +78,6 @@ interface FinanceContextType {
   signInWithCloud: (email: string, password: string) => Promise<{ error?: string }>;
   signUpWithCloud: (name: string, email: string, password: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
   signInWithGoogle: () => Promise<{ error?: string }>;
-  sendEmailOtp: (email: string) => Promise<{ error?: string }>;
-  verifyEmailOtp: (email: string, token: string) => Promise<{ error?: string }>;
   changeCloudCredentials: (updates: {
     newEmail?: string;
     newPassword?: string;
@@ -335,25 +336,107 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return uid;
   }, []);
 
-  // Check existing Supabase session & listen for OAuth / OTP / email confirmation logins
+  // Track logged session IDs so we record login activity once per sign-in event
+  const lastRecordedSessionRef = useRef<string | null>(null);
+
+  // Check existing Supabase session & listen for Google OAuth / email confirmation logins (Web + Android APK)
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
 
+    const handleIncomingOAuthUrl = async (incomingUrl: string) => {
+      try {
+        const parsed = new URL(incomingUrl);
+        const queryParams = parsed.searchParams;
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+
+        const oauthError =
+          queryParams.get('error_description') ||
+          hashParams.get('error_description') ||
+          queryParams.get('error') ||
+          hashParams.get('error');
+
+        if (oauthError) {
+          showToast(decodeURIComponent(oauthError.replace(/\+/g, ' ')), undefined, 'error');
+          return;
+        }
+
+        const code = queryParams.get('code');
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+
+        if (code) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            showToast(`Google sign-in error: ${error.message}`, undefined, 'error');
+          } else if (data.session?.user) {
+            await activateCloudUser(data.session.user);
+            recordUserLoginActivity(data.session.user);
+            showToast('Signed in with Google!');
+          }
+          if (!Capacitor.isNativePlatform() && window.history?.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        } else if (accessToken && refreshToken) {
+          const { data, error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) {
+            showToast(`Google sign-in error: ${error.message}`, undefined, 'error');
+          } else if (data.session?.user) {
+            await activateCloudUser(data.session.user);
+            recordUserLoginActivity(data.session.user);
+            showToast('Signed in with Google!');
+          }
+          if (!Capacitor.isNativePlatform() && window.history?.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      } catch {
+        // Ignore malformed deep link URLs
+      }
+    };
+
+    // 1. Check browser URL on initial load (web PKCE / hash return)
+    if (typeof window !== 'undefined' && (window.location.search.includes('code=') || window.location.search.includes('error') || window.location.hash.includes('access_token='))) {
+      handleIncomingOAuthUrl(window.location.href);
+    }
+
+    // 2. Restore existing Supabase session
     supabase.auth.getSession().then(({ data }) => {
       if (data.session?.user) {
         activateCloudUser(data.session.user);
       }
     });
 
+    // 3. Listen for auth changes
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED')) {
         activateCloudUser(session.user);
+        if (event === 'SIGNED_IN' && lastRecordedSessionRef.current !== session.access_token) {
+          lastRecordedSessionRef.current = session.access_token;
+          recordUserLoginActivity(session.user);
+        }
       }
     });
 
+    // 4. Listen for Android APK Chrome Custom Tab deep-link callback (io.moneymate.app://auth-callback)
+    let appUrlHandle: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      CapApp.addListener('appUrlOpen', async ({ url }) => {
+        if (url && url.startsWith('io.moneymate.app://')) {
+          await Browser.close().catch(() => {});
+          await handleIncomingOAuthUrl(url);
+        }
+      }).then(handle => {
+        appUrlHandle = handle;
+      });
+    }
+
     return () => {
       listener.subscription.unsubscribe();
+      appUrlHandle?.remove().catch(() => {});
     };
   }, [activateCloudUser]);
 
@@ -482,53 +565,41 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
     if (!navigator.onLine) return { error: 'Internet connection is required for Google Sign-In.' };
 
+    // On Native Android APK (Capacitor), Google blocks OAuth inside embedded WebViews (403 disallowed_useragent).
+    // Open Chrome Custom Tabs via @capacitor/browser and return to io.moneymate.app://auth-callback.
+    if (Capacitor.isNativePlatform()) {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: 'io.moneymate.app://auth-callback',
+          skipBrowserRedirect: true,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'select_account',
+          },
+        },
+      });
+
+      if (error) return { error: error.message };
+      if (!data?.url) return { error: 'Could not start Google Sign-In flow.' };
+
+      await Browser.open({ url: data.url, presentationStyle: 'popover' });
+      return {};
+    }
+
+    // Standard Web / Mobile Browser OAuth with account selector
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: getEmailRedirectUrl(),
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
       },
     });
 
     if (error) return { error: error.message };
-    return {};
-  };
-
-  const sendEmailOtp = async (email: string): Promise<{ error?: string }> => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
-    if (!navigator.onLine) return { error: 'Internet connection is required to send an OTP code.' };
-
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: {
-        shouldCreateUser: true,
-        emailRedirectTo: getEmailRedirectUrl(),
-      },
-    });
-
-    if (error) return { error: error.message };
-    return {};
-  };
-
-  const verifyEmailOtp = async (email: string, token: string): Promise<{ error?: string }> => {
-    const supabase = getSupabaseClient();
-    if (!supabase) return { error: 'Cloud Sync is not configured yet.' };
-    if (!navigator.onLine) return { error: 'Internet connection is required to verify OTP.' };
-
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: token.trim(),
-      type: 'email',
-    });
-
-    if (error || !data.user) {
-      return { error: error?.message || 'Invalid or expired OTP code.' };
-    }
-
-    const uid = await activateCloudUser(data.user);
-    setCurrentScreen('dashboard');
-    await syncAllUserData(uid);
-    showToast('Signed in via Email OTP & synced!');
     return {};
   };
 
@@ -1329,8 +1400,6 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         signInWithCloud,
         signUpWithCloud,
         signInWithGoogle,
-        sendEmailOtp,
-        verifyEmailOtp,
         changeCloudCredentials,
         resendVerificationEmail,
         continueOfflineLocal,

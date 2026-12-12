@@ -92,8 +92,21 @@ if os.path.exists(manifest_path):
             "\n    ".join(missing) + "\n\n    <application",
             1,
         )
-        with open(manifest_path, "w", encoding="utf-8") as f:
-            f.write(manifest)
         print("Added camera/media permissions to AndroidManifest.xml")
 
-print("MoneyMate Android icons & permissions applied successfully!")
+    # 6. Register custom URL scheme deep link (io.moneymate.app://auth-callback) for Google OAuth PKCE
+    if 'android:scheme="io.moneymate.app"' not in manifest and "</activity>" in manifest:
+        oauth_intent = """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="io.moneymate.app" android:host="auth-callback" />
+            </intent-filter>
+        </activity>"""
+        manifest = manifest.replace("</activity>", oauth_intent, 1)
+        print("Added io.moneymate.app://auth-callback deep link to AndroidManifest.xml")
+
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        f.write(manifest)
+
+print("MoneyMate Android icons, permissions & Google OAuth deep link applied successfully!")

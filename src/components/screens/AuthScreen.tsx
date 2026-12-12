@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useFinance } from '../../context/FinanceContext';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -19,25 +20,30 @@ import {
   ArrowLeft,
   Inbox,
   MousePointerClick,
-  KeyRound,
+  ExternalLink,
+  Copy,
 } from 'lucide-react';
 import { getSupabaseConfig, saveSupabaseConfig } from '../../lib/supabase';
 import { BrandLogo } from '../ui/BrandLogo';
+
+function isEmbeddedSocialWebView(): boolean {
+  if (typeof navigator === 'undefined' || Capacitor.isNativePlatform()) return false;
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Instagram|WhatsApp|Line|MicroMessenger|BytedanceWebview|Musical_ly|Snapchat/i.test(ua);
+}
 
 export const AuthScreen: React.FC = () => {
   const {
     signInWithCloud,
     signUpWithCloud,
     signInWithGoogle,
-    sendEmailOtp,
-    verifyEmailOtp,
     resendVerificationEmail,
     continueOfflineLocal,
     isCloudConfigured,
     isOnline,
   } = useFinance();
 
-  const [mode, setMode] = useState<'signin' | 'otp' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -47,13 +53,9 @@ export const AuthScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [infoMessage, setInfoMessage] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
 
-  // Email OTP Sign-In State
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpCooldown, setOtpCooldown] = useState(0);
-
-  // Animated Email Verification View State
+  // Email Confirmation View State (for email/password signup only)
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [resendingEmail, setResendingEmail] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -61,17 +63,27 @@ export const AuthScreen: React.FC = () => {
   const [verifyNotice, setVerifyNotice] = useState('');
   const [rateLimitNotice, setRateLimitNotice] = useState(false);
 
+  const inSocialWebView = isEmbeddedSocialWebView();
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setTimeout(() => setResendCooldown(c => c - 1), 1000);
     return () => clearTimeout(timer);
   }, [resendCooldown]);
 
+  // Reset Google button loading state if user closes the Chrome Custom Tab / OAuth window without signing in
   useEffect(() => {
-    if (otpCooldown <= 0) return;
-    const timer = setTimeout(() => setOtpCooldown(c => c - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [otpCooldown]);
+    if (!googleLoading) return;
+    const onFocus = () => {
+      setTimeout(() => setGoogleLoading(false), 1200);
+    };
+    window.addEventListener('focus', onFocus);
+    const fallback = window.setTimeout(() => setGoogleLoading(false), 15000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearTimeout(fallback);
+    };
+  }, [googleLoading]);
 
   // Optional inline Cloud Sync config if env vars weren't baked into build
   const [showCloudSetup, setShowCloudSetup] = useState(false);
@@ -93,6 +105,16 @@ export const AuthScreen: React.FC = () => {
       setShowCloudSetup(false);
       window.location.reload();
     }, 500);
+  };
+
+  const handleCopyAppLink = async () => {
+    try {
+      await navigator.clipboard.writeText('https://rif-air.github.io/moneymate-/');
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      // Ignore clipboard failures
+    }
   };
 
   const handleSignIn = async (e: React.FormEvent) => {
@@ -158,54 +180,6 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isLoading) return;
-    setErrors({});
-    setInfoMessage('');
-    setRateLimitNotice(false);
-
-    if (!email.trim()) {
-      setErrors({ email: 'Email address is required' });
-      return;
-    }
-
-    setIsLoading(true);
-    const res = await sendEmailOtp(email);
-    setIsLoading(false);
-
-    if (res.error) {
-      if (/rate\s*limit|too\s*many|429/i.test(res.error)) {
-        setRateLimitNotice(true);
-      } else {
-        setErrors({ form: res.error });
-      }
-    } else {
-      setOtpSent(true);
-      setOtpCooldown(60);
-      setInfoMessage(`We sent a 6-digit login code to ${email.trim()}. Check your Inbox or Spam folder.`);
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isLoading) return;
-    setErrors({});
-
-    if (!otpCode.trim() || otpCode.trim().length < 6) {
-      setErrors({ otp: 'Please enter the 6-digit code sent to your email' });
-      return;
-    }
-
-    setIsLoading(true);
-    const res = await verifyEmailOtp(email, otpCode);
-    setIsLoading(false);
-
-    if (res.error) {
-      setErrors({ form: res.error });
-    }
-  };
-
   const handleGoogleSignIn = async () => {
     if (googleLoading) return;
     setErrors({});
@@ -256,7 +230,7 @@ export const AuthScreen: React.FC = () => {
     setResendingEmail(false);
     if (res.error) {
       if (/rate\s*limit|too\s*many|429/i.test(res.error)) {
-        setVerifyNotice('Hourly email quota reached on free server (2 emails/hr). Please wait a little while or enable Custom SMTP in Supabase.');
+        setVerifyNotice('Hourly email quota reached on free server (2 emails/hr). Please try "Continue with Google" instead for instant sign-in.');
         setResendCooldown(60);
       } else {
         setVerifyNotice(res.error);
@@ -274,7 +248,6 @@ export const AuthScreen: React.FC = () => {
           <div className="absolute -top-20 -right-20 w-44 h-44 bg-brand-mint/70 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-20 w-44 h-44 bg-emerald-100/60 rounded-full blur-3xl pointer-events-none" />
 
-          {/* Animated Envelope Illustration */}
           <div className="relative flex flex-col items-center text-center pt-2">
             <div className="relative mb-5">
               <div className="absolute inset-0 rounded-full bg-brand-primary/20 animate-ping" />
@@ -302,12 +275,8 @@ export const AuthScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Animated 3-Step Visual Guide */}
           <div className="mt-6 space-y-2.5">
-            <div
-              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
-              style={{ animationDelay: '60ms' }}
-            >
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70">
               <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
                 <Inbox size={15} />
               </div>
@@ -319,32 +288,26 @@ export const AuthScreen: React.FC = () => {
               </div>
             </div>
 
-            <div
-              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
-              style={{ animationDelay: '140ms' }}
-            >
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70">
               <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
                 <MousePointerClick size={15} />
               </div>
               <div className="text-left">
-                <p className="text-xs font-bold text-brand-dark">2. Tap "Confirm Your Mail"</p>
+                <p className="text-xs font-bold text-brand-dark">2. Tap &ldquo;Confirm Your Mail&rdquo;</p>
                 <p className="text-[11px] text-brand-muted">
                   Click the verification link inside the MoneyMate confirmation message.
                 </p>
               </div>
             </div>
 
-            <div
-              className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70 animate-card-enter"
-              style={{ animationDelay: '220ms' }}
-            >
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50 border border-brand-border/70">
               <div className="w-7 h-7 rounded-xl bg-brand-mint text-brand-primary flex items-center justify-center shrink-0 mt-0.5">
                 <CheckCircle2 size={15} />
               </div>
               <div className="text-left">
                 <p className="text-xs font-bold text-brand-dark">3. Come Back &amp; Sign In</p>
                 <p className="text-[11px] text-brand-muted">
-                  Tap the button below once confirmed to unlock Phone ↔ Laptop cloud sync.
+                  Or use <strong>Continue with Google</strong> for instant one-tap verification.
                 </p>
               </div>
             </div>
@@ -363,7 +326,6 @@ export const AuthScreen: React.FC = () => {
             </div>
           )}
 
-          {/* Actions */}
           <div className="mt-6 space-y-2.5 relative z-10">
             <Button
               type="button"
@@ -418,14 +380,10 @@ export const AuthScreen: React.FC = () => {
         <div className="text-center mb-6">
           <BrandLogo className="w-16 h-16 mx-auto shadow-md shadow-brand-primary/20 mb-3 animate-float-slow" />
           <h2 className="text-2xl font-black text-brand-dark tracking-tight">
-            {mode === 'signin'
-              ? 'Sign In to MoneyMate'
-              : mode === 'otp'
-              ? 'Email OTP Login'
-              : 'Create Your Account'}
+            {mode === 'signin' ? 'Sign In to MoneyMate' : 'Create Your Account'}
           </h2>
           <p className="text-xs text-brand-muted mt-1">
-            Private personal finance — works offline & syncs across Phone & Laptop
+            Private personal finance — works offline &amp; syncs across Phone &amp; Laptop
           </p>
         </div>
 
@@ -461,7 +419,7 @@ export const AuthScreen: React.FC = () => {
               </button>
             </div>
             <p className="text-[11px] text-amber-800 leading-relaxed">
-              You can use MoneyMate 100% offline on this device immediately, or connect a free Supabase account to sync between your Phone and Laptop.
+              You can use MoneyMate 100% offline on this device immediately, or connect your Supabase cloud project to sync between Phone and Laptop.
             </p>
           </div>
         )}
@@ -489,47 +447,35 @@ export const AuthScreen: React.FC = () => {
           </form>
         )}
 
-        {/* Cloud Auth Form (when configured) */}
+        {/* Embedded In-App Browser Notice (WhatsApp / Facebook / Instagram on Phone) */}
+        {inSocialWebView && (
+          <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
+            <div className="font-extrabold flex items-center gap-1.5 text-amber-900">
+              <ExternalLink size={14} />
+              <span>Open in Chrome or Safari for Google Login</span>
+            </div>
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+              Google blocks sign-in inside WhatsApp/Facebook/Instagram built-in browsers. Tap the menu (⋮) and select <strong>Open in Chrome / Safari</strong>, or copy the link below.
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyAppLink}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors"
+            >
+              <Copy size={12} />
+              <span>{copiedLink ? 'Link Copied!' : 'Copy App Link'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Cloud Auth Section (Google First + Email/Password) */}
         {isCloudConfigured && (
           <>
-            <div className="flex p-1 bg-gray-100 rounded-xl mb-5 gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signin');
-                  setErrors({});
-                  setRateLimitNotice(false);
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signin' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
-                  }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('otp');
-                  setErrors({});
-                  setRateLimitNotice(false);
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'otp' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
-                  }`}
-              >
-                Email OTP
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setErrors({});
-                  setRateLimitNotice(false);
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'signup' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
-                  }`}
-              >
-                Create Account
-              </button>
-            </div>
+            {errors.form && (
+              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-financial-negative font-semibold">
+                {errors.form}
+              </div>
+            )}
 
             {infoMessage && (
               <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold flex items-center gap-2">
@@ -538,39 +484,68 @@ export const AuthScreen: React.FC = () => {
               </div>
             )}
 
+            {/* Primary 1-Tap Google Sign-In */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={!isOnline || googleLoading}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3.5 rounded-2xl bg-white border-2 border-brand-primary/35 text-brand-dark text-sm font-extrabold hover:bg-emerald-50/60 hover:border-brand-primary shadow-sm transition-all active:scale-[0.99] disabled:opacity-50"
+            >
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
+                <path fill="#34A853" d="M3.5 7.4l3.2 2.3C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.5 5z" />
+                <path fill="#FBBC05" d="M12 21.6c2.5 0 4.6-.8 6.1-2.2l-2.9-2.3c-.8.5-1.8.9-3.2.9-2.5 0-4.6-1.7-5.4-4l-3.2 2.5c1.6 3 4.8 5.1 8.6 5.1z" />
+                <path fill="#4285F4" d="M21.5 13H12v3.9h5.4c-.3 1.2-1 2.2-2.2 2.9l2.9 2.3c1.7-1.6 3.5-4.1 3.5-7.8 0-.5-.1-.9-.1-1.3z" />
+              </svg>
+              <span>{googleLoading ? 'Opening Google Sign-In...' : 'Continue with Google'}</span>
+            </button>
+
+            <div className="relative my-5 text-center">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-brand-border" />
+              </div>
+              <span className="relative bg-white px-3 text-[11px] uppercase font-bold text-brand-muted">
+                Or with Email &amp; Password
+              </span>
+            </div>
+
+            <div className="flex p-1 bg-gray-100 rounded-xl mb-5 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setErrors({});
+                  setRateLimitNotice(false);
+                }}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
+                  mode === 'signin' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setErrors({});
+                  setRateLimitNotice(false);
+                }}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
+                  mode === 'signup' ? 'bg-white text-brand-dark shadow-xs' : 'text-brand-muted hover:text-brand-dark'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
             {rateLimitNotice && (
               <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2 animate-page-enter">
                 <p className="font-extrabold text-amber-900">
                   Hourly Verification Email Limit Reached
                 </p>
                 <p className="text-[11px] text-amber-800 leading-relaxed">
-                  Supabase&apos;s default mail server allows <strong>2 verification emails per hour</strong>. To remove this limit permanently, connect Custom SMTP (e.g. free Gmail/Brevo) or turn off &ldquo;Confirm email&rdquo; in Supabase Authentication settings.
+                  Please tap <strong>Continue with Google</strong> above for instant sign-in with zero email limits.
                 </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRateLimitNotice(false);
-                      setMode('signin');
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900 hover:bg-amber-100 transition-colors"
-                  >
-                    Already Verified? Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => continueOfflineLocal(fullName || undefined)}
-                    className="px-2.5 py-1 rounded-lg bg-brand-primary text-white text-[11px] font-bold hover:bg-brand-hover transition-colors"
-                  >
-                    Use Offline Now
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {errors.form && (
-              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-financial-negative font-semibold">
-                {errors.form}
               </div>
             )}
 
@@ -618,88 +593,6 @@ export const AuthScreen: React.FC = () => {
                   {isOnline ? 'Sign In & Sync' : 'Internet Required for First Sign In'}
                 </Button>
               </form>
-            ) : mode === 'otp' ? (
-              !otpSent ? (
-                <form onSubmit={handleSendOtp} className="space-y-4">
-                  <div className="p-3 rounded-2xl bg-brand-mint/40 border border-brand-mintDark/60 text-[11px] text-brand-dark leading-relaxed">
-                    Enter your email address to receive a <strong>6-digit one-time passcode (OTP)</strong> — log in or create an account across Phone &amp; Laptop with zero password needed.
-                  </div>
-
-                  <Input
-                    label="Email Address"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    leftIcon={<Mail size={16} />}
-                    error={errors.email}
-                  />
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    isLoading={isLoading}
-                    disabled={!isOnline}
-                    leftIcon={<KeyRound size={16} />}
-                  >
-                    {isOnline ? 'Send 6-Digit OTP to Email' : 'Internet Required'}
-                  </Button>
-                </form>
-              ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4 animate-page-enter">
-                  <Input
-                    label="6-Digit OTP Code"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={8}
-                    placeholder="123456"
-                    value={otpCode}
-                    onChange={e => setOtpCode(e.target.value.replace(/\s+/g, ''))}
-                    leftIcon={<KeyRound size={16} />}
-                    error={errors.otp}
-                    className="tracking-[0.3em] font-mono font-bold text-center text-base"
-                  />
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    className="w-full"
-                    isLoading={isLoading}
-                    disabled={!isOnline}
-                  >
-                    Verify OTP &amp; Sign In
-                  </Button>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={otpCooldown > 0 || isLoading}
-                      onClick={() => handleSendOtp({ preventDefault: () => {} } as React.FormEvent)}
-                      leftIcon={<RefreshCw size={13} />}
-                    >
-                      {otpCooldown > 0 ? `Resend (${otpCooldown}s)` : 'Resend OTP'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setOtpSent(false);
-                        setOtpCode('');
-                        setInfoMessage('');
-                      }}
-                      leftIcon={<ArrowLeft size={13} />}
-                    >
-                      Change Email
-                    </Button>
-                  </div>
-                </form>
-              )
             ) : (
               <form onSubmit={handleSignUp} className="space-y-3.5">
                 <Input
@@ -764,30 +657,6 @@ export const AuthScreen: React.FC = () => {
                 </Button>
               </form>
             )}
-
-            <div className="relative my-5 text-center">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-brand-border" />
-              </div>
-              <span className="relative bg-white px-3 text-[11px] uppercase font-bold text-brand-muted">
-                Or
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={!isOnline || googleLoading}
-              className="w-full mb-3 flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-brand-border text-brand-dark text-sm font-bold hover:bg-gray-50 shadow-xs transition-all active:scale-[0.99] disabled:opacity-50"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
-                <path fill="#34A853" d="M3.5 7.4l3.2 2.3C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.5 5z" />
-                <path fill="#FBBC05" d="M12 21.6c2.5 0 4.6-.8 6.1-2.2l-2.9-2.3c-.8.5-1.8.9-3.2.9-2.5 0-4.6-1.7-5.4-4l-3.2 2.5c1.6 3 4.8 5.1 8.6 5.1z" />
-                <path fill="#4285F4" d="M21.5 13H12v3.9h5.4c-.3 1.2-1 2.2-2.2 2.9l2.9 2.3c1.7-1.6 3.5-4.1 3.5-7.8 0-.5-.1-.9-.1-1.3z" />
-              </svg>
-              <span>{googleLoading ? 'Connecting to Google...' : 'Continue with Google'}</span>
-            </button>
           </>
         )}
 
@@ -796,7 +665,7 @@ export const AuthScreen: React.FC = () => {
           type="button"
           variant={isCloudConfigured ? 'outline' : 'primary'}
           size="lg"
-          className="w-full"
+          className="w-full mt-3"
           onClick={() => continueOfflineLocal()}
           leftIcon={<WifiOff size={16} />}
         >

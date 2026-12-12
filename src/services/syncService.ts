@@ -1,6 +1,83 @@
+import { Capacitor } from '@capacitor/core';
 import { Table } from 'dexie';
 import { db, DBUser } from '../db/db';
 import { getSupabaseClient } from '../lib/supabase';
+import { APP_VERSION } from '../version';
+
+export function detectDevicePlatform(): string {
+  if (Capacitor.isNativePlatform()) {
+    return Capacitor.getPlatform() === 'ios' ? 'iOS App' : 'Android APK';
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/Android/i.test(ua)) return 'Android Browser';
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Safari/Web';
+  if (/Windows/i.test(ua)) return 'Windows Web';
+  if (/Mac/i.test(ua)) return 'macOS Web';
+  return 'Web Browser';
+}
+
+export async function recordUserLoginActivity(sessionUser: {
+  id: string;
+  email?: string;
+  app_metadata?: { provider?: string };
+  user_metadata?: { full_name?: string; name?: string; avatar_url?: string };
+}): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !navigator.onLine) return;
+
+  const provider = sessionUser.app_metadata?.provider || 'email';
+  const platform = detectDevicePlatform();
+  const now = new Date().toISOString();
+  const displayName =
+    sessionUser.user_metadata?.full_name ||
+    sessionUser.user_metadata?.name ||
+    sessionUser.email?.split('@')[0] ||
+    'User';
+  const avatarUrl = sessionUser.user_metadata?.avatar_url || null;
+  const email = sessionUser.email || '';
+
+  try {
+    // 1. Upsert user profile with fresh login metadata
+    const { data: existing } = await supabase
+      .from('user_profiles')
+      .select('id, login_count')
+      .eq('id', sessionUser.id)
+      .maybeSingle();
+
+    const nextCount = (existing?.login_count ?? 0) + 1;
+
+    await supabase.from('user_profiles').upsert(
+      {
+        id: sessionUser.id,
+        name: displayName,
+        email,
+        profile_image: avatarUrl,
+        auth_provider: provider,
+        last_login_at: now,
+        login_count: nextCount,
+        device_platform: platform,
+        app_version: APP_VERSION,
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+
+    // 2. Append to login audit trail
+    await supabase.from('user_login_logs').insert({
+      user_id: sessionUser.id,
+      email,
+      name: displayName,
+      avatar_url: avatarUrl,
+      auth_provider: provider,
+      device_platform: platform,
+      user_agent: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 240) : null,
+      app_version: APP_VERSION,
+      logged_in_at: now,
+    });
+  } catch {
+    // Non-blocking: older DB schemas without login_logs still work seamlessly
+  }
+}
 
 export interface SyncResult {
   success: boolean;

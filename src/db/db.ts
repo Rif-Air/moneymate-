@@ -13,6 +13,10 @@ export interface DBUser {
   currency: string;
   language: 'en' | 'si';
   theme: 'light' | 'dark' | 'system';
+  auth_provider?: string | null;
+  last_login_at?: string | null;
+  device_platform?: string | null;
+  app_version?: string | null;
   created_at: string;
   updated_at: string;
   sync_status?: SyncStatus;
