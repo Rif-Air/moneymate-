@@ -623,7 +623,14 @@
 
         try {
           const { data, error } = await client.auth.signInWithPassword({ email, password });
-          if (error) return showAuthError(error.message);
+          if (error) {
+            if (/invalid login credentials/i.test(error.message)) {
+              return showAuthError(
+                'Invalid login credentials. Note: Your Supabase website login password is NOT automatically a user inside this new database! Keep your password typed below and click "First Time? Register Owner Account" (or create idimadushanka1118@gmail.com in Supabase -> Authentication -> Users).'
+              );
+            }
+            return showAuthError(error.message);
+          }
 
           if (!isAuthorizedOwner(data.user?.email)) {
             await client.auth.signOut().catch(() => {});
