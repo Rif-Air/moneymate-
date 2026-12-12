@@ -1,8 +1,6 @@
--- ============================================================================
--- MoneyMate Complete Database Setup (All Sync Tables + Owner Admin Viewer)
--- Run this ONCE in Supabase Dashboard -> SQL Editor -> New Query
--- Project: https://czmrqkftvlkwbepdihmf.supabase.co
--- ============================================================================
+/* MoneyMate Complete Database Setup (All Sync Tables + Owner Admin Viewer) */
+/* Run this ONCE in Supabase Dashboard -> SQL Editor -> New Query */
+/* Project: https://czmrqkftvlkwbepdihmf.supabase.co */
 
 -- 1. User Profiles & Settings (includes login metadata)
 CREATE TABLE IF NOT EXISTS public.user_profiles (
@@ -24,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
 
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'email';
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ DEFAULT NOW();
-ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 2;
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS device_platform TEXT;
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS app_version TEXT;
 
