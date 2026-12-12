@@ -60,7 +60,7 @@
               </span>
             </div>
             <div class="text-[11px] text-emerald-200/75 font-mono-num" id="project-url-label">
-              https://czmrqkftvlkwbepdihmf.supabase.co
+              https://hgnagyomqdbbwwgxxdii.supabase.co
             </div>
           </div>
         </div>
@@ -231,6 +231,13 @@
               >
                 Unlock Owner Database
               </button>
+              <button
+                type="button"
+                id="create-owner-btn"
+                class="w-full py-2.5 rounded-2xl border border-[#DCE7E1] dark:border-emerald-800 hover:bg-[#E8F6EF] dark:hover:bg-white/5 text-xs font-bold text-[#0F6B4F] dark:text-emerald-300 transition"
+              >
+                First Time? Register Owner Account (idimadushanka1118@gmail.com)
+              </button>
             </form>
           </div>
 
@@ -244,7 +251,7 @@
               <input
                 id="svc-url"
                 type="url"
-                value="https://czmrqkftvlkwbepdihmf.supabase.co"
+                value="https://hgnagyomqdbbwwgxxdii.supabase.co"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs font-mono outline-none focus:border-[#16A36A]"
               />
             </div>
@@ -441,13 +448,18 @@
 
     <script>
       const OWNER_EMAIL = 'idimadushanka1118@gmail.com';
-      const DEFAULT_URL = 'https://czmrqkftvlkwbepdihmf.supabase.co';
-      const DEFAULT_ANON = 'sb_publishable_wV5iDAEC4pJIGtSaCxc2cQ_9modkw1D';
+      const DEFAULT_URL = 'https://hgnagyomqdbbwwgxxdii.supabase.co';
+      const DEFAULT_ANON = 'sb_publishable_XSyLcwdHrFrNLuX4a9aaFQ_frOUieUy';
 
       const STORAGE_CFG_URL = 'mm_db_custom_url';
       const STORAGE_CFG_ANON = 'mm_db_custom_anon';
 
       function getActiveConfig() {
+        const savedUrl = localStorage.getItem(STORAGE_CFG_URL);
+        if (savedUrl && savedUrl.includes('czmrqkftvlkwbepdihmf')) {
+          localStorage.removeItem(STORAGE_CFG_URL);
+          localStorage.removeItem(STORAGE_CFG_ANON);
+        }
         const u = localStorage.getItem(STORAGE_CFG_URL) || DEFAULT_URL;
         const k = localStorage.getItem(STORAGE_CFG_ANON) || DEFAULT_ANON;
         return { url: u.trim(), anon: k.trim() };
@@ -624,6 +636,39 @@
         } catch (err) {
           showAuthError('Cannot reach Supabase server. Check the red status banner above.');
           checkServerHealth();
+        }
+      });
+
+      $('create-owner-btn').addEventListener('click', async () => {
+        clearAuthError();
+        const email = $('admin-email').value.trim();
+        const password = $('admin-password').value;
+
+        if (!isAuthorizedOwner(email)) {
+          showAuthError(`Only the owner email (${OWNER_EMAIL}) is allowed to register here.`);
+          return;
+        }
+        if (!password || password.length < 6) {
+          showAuthError('Enter a password (at least 6 characters) above, then click Register Owner Account.');
+          return;
+        }
+
+        try {
+          const { data, error } = await client.auth.signUp({
+            email,
+            password,
+            options: { data: { name: 'MoneyMate Owner' } },
+          });
+          if (error) return showAuthError(error.message);
+          if (data.session?.user) {
+            isServiceMode = false;
+            setConnectedUI(`Owner: ${data.session.user.email}`);
+            await loadDatabase();
+          } else {
+            showAuthError('Owner account created! Check your Gmail inbox to confirm your email (or sign in after confirming).');
+          }
+        } catch (err) {
+          showAuthError('Cannot reach Supabase server.');
         }
       });
 

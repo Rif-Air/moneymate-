@@ -1,9 +1,10 @@
 -- ============================================================================
--- MoneyMate User Database & Login Monitor Setup (Supabase SQL Editor)
+-- MoneyMate Complete Database Setup (All Sync Tables + Owner Admin Viewer)
 -- Run this ONCE in Supabase Dashboard -> SQL Editor -> New Query
+-- Project: https://hgnagyomqdbbwwgxxdii.supabase.co
 -- ============================================================================
 
--- 1. Ensure user_profiles has login tracking columns
+-- 1. User Profiles & Settings (includes login metadata)
 CREATE TABLE IF NOT EXISTS public.user_profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL DEFAULT 'My Account',
@@ -27,7 +28,7 @@ ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS login_count INTEGER NO
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS device_platform TEXT;
 ALTER TABLE public.user_profiles ADD COLUMN IF NOT EXISTS app_version TEXT;
 
--- 2. Create user_login_logs table (tracks every login event across phones & PC)
+-- 2. User Login Activity Logs (tracks every login event across phones & PC)
 CREATE TABLE IF NOT EXISTS public.user_login_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -41,22 +42,126 @@ CREATE TABLE IF NOT EXISTS public.user_login_logs (
   logged_in_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_login_logs_user ON public.user_login_logs(user_id, logged_in_at DESC);
-CREATE INDEX IF NOT EXISTS idx_login_logs_time ON public.user_login_logs(logged_in_at DESC);
-
--- 3. Create admin_users allowlist table
+-- 3. Admin Allowlist (ONLY idimadushanka1118@gmail.com)
 CREATE TABLE IF NOT EXISTS public.admin_users (
   email TEXT PRIMARY KEY,
   role TEXT NOT NULL DEFAULT 'owner',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- >>> OWNER ADMIN EMAIL (ONLY THIS ACCOUNT CAN VIEW ALL USERS) <<<
 INSERT INTO public.admin_users (email, role)
 VALUES ('idimadushanka1118@gmail.com', 'owner')
 ON CONFLICT (email) DO NOTHING;
 
--- 4. Helper function so RLS allows ONLY the approved owner admin to view all users & login logs
+-- 4. Accounts
+CREATE TABLE IF NOT EXISTS public.accounts (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  balance DOUBLE PRECISION NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'LKR',
+  icon TEXT,
+  color TEXT,
+  institution TEXT,
+  account_number TEXT,
+  is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- 5. Transactions
+CREATE TABLE IF NOT EXISTS public.transactions (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL,
+  to_account_id TEXT,
+  type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'transfer')),
+  amount DOUBLE PRECISION NOT NULL,
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  date TEXT NOT NULL,
+  payment_method TEXT NOT NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- 6. Transfers
+CREATE TABLE IF NOT EXISTS public.transfers (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  from_account_id TEXT NOT NULL,
+  to_account_id TEXT NOT NULL,
+  amount DOUBLE PRECISION NOT NULL,
+  date TEXT NOT NULL,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- 7. Budgets
+CREATE TABLE IF NOT EXISTS public.budgets (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  amount DOUBLE PRECISION NOT NULL,
+  period TEXT NOT NULL DEFAULT 'monthly',
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- 8. Savings Goals
+CREATE TABLE IF NOT EXISTS public.savings_goals (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  target_amount DOUBLE PRECISION NOT NULL,
+  current_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  target_date TEXT NOT NULL,
+  description TEXT,
+  icon TEXT,
+  color TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- 9. Recurring Transactions
+CREATE TABLE IF NOT EXISTS public.recurring_transactions (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT,
+  type TEXT NOT NULL CHECK (type IN ('income', 'expense')),
+  amount DOUBLE PRECISION NOT NULL,
+  category TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  frequency TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at TIMESTAMPTZ
+);
+
+-- Indexes
+CREATE INDEX IF NOT EXISTS idx_login_logs_user ON public.user_login_logs(user_id, logged_in_at DESC);
+CREATE INDEX IF NOT EXISTS idx_login_logs_time ON public.user_login_logs(logged_in_at DESC);
+CREATE INDEX IF NOT EXISTS idx_accounts_user ON public.accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_transactions_user ON public.transactions(user_id);
+CREATE INDEX IF NOT EXISTS idx_transfers_user ON public.transfers(user_id);
+CREATE INDEX IF NOT EXISTS idx_budgets_user ON public.budgets(user_id);
+CREATE INDEX IF NOT EXISTS idx_goals_user ON public.savings_goals(user_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_user ON public.recurring_transactions(user_id);
+
+-- Helper: Strict owner check
 CREATE OR REPLACE FUNCTION public.is_moneymate_admin()
 RETURNS BOOLEAN
 LANGUAGE SQL
@@ -70,11 +175,18 @@ AS $$
      );
 $$;
 
--- 5. Enable Row Level Security & Policies
+-- Enable Row Level Security (RLS) on ALL tables
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_login_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.transfers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.savings_goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recurring_transactions ENABLE ROW LEVEL SECURITY;
 
+-- Strict Policies
 DROP POLICY IF EXISTS "Users manage own profile" ON public.user_profiles;
 CREATE POLICY "Users manage own profile" ON public.user_profiles
   FOR ALL USING (auth.uid() = id OR public.is_moneymate_admin())
@@ -92,7 +204,31 @@ DROP POLICY IF EXISTS "Admins read admin_users" ON public.admin_users;
 CREATE POLICY "Admins read admin_users" ON public.admin_users
   FOR SELECT USING (LOWER(email) = LOWER(COALESCE(auth.jwt() ->> 'email', '')));
 
--- 6. Automatic Trigger: Whenever a new user signs up via Google or Email, mirror into user_profiles
+DROP POLICY IF EXISTS "Users manage own accounts" ON public.accounts;
+CREATE POLICY "Users manage own accounts" ON public.accounts
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own transactions" ON public.transactions;
+CREATE POLICY "Users manage own transactions" ON public.transactions
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own transfers" ON public.transfers;
+CREATE POLICY "Users manage own transfers" ON public.transfers
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own budgets" ON public.budgets;
+CREATE POLICY "Users manage own budgets" ON public.budgets
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own goals" ON public.savings_goals;
+CREATE POLICY "Users manage own goals" ON public.savings_goals
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own recurring" ON public.recurring_transactions;
+CREATE POLICY "Users manage own recurring" ON public.recurring_transactions
+  FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
+-- Automatic Trigger: Mirror every signup/login in auth.users into user_profiles
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -137,7 +273,7 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT OR UPDATE OF last_sign_in_at ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_auth_user();
 
--- 7. Backfill ALL existing Auth users right now so they appear immediately in detabasss/index.html
+-- Backfill any existing Auth users immediately
 INSERT INTO public.user_profiles (
   id,
   name,
