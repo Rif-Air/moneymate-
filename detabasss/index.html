@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MoneyMate Database — Owner Only Monitor</title>
+    <title>MoneyMate Database — Owner Dashboard</title>
     <link rel="icon" type="image/png" href="../public/icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,6 +18,12 @@
         darkMode: 'class',
         theme: {
           extend: {
+            colors: {
+              forest: '#064328',
+              emeraldVivid: '#14A44D',
+              emeraldSoft: '#59CE2E',
+              canvas: '#E4E6E3',
+            },
             fontFamily: {
               display: ['Sora', 'sans-serif'],
               sans: ['Inter', 'sans-serif'],
@@ -28,420 +34,542 @@
       };
     </script>
     <style>
-      body { font-family: 'Inter', system-ui, sans-serif; }
-      h1, h2, h3, .font-display { font-family: 'Sora', system-ui, sans-serif; }
-      .font-mono-num { font-family: 'Geist Mono', monospace; font-variant-numeric: tabular-nums; }
-      .mesh-header {
-        background:
-          radial-gradient(ellipse 60% 80% at 15% 20%, rgba(22, 163, 106, 0.28), transparent 70%),
-          radial-gradient(ellipse 50% 70% at 85% 30%, rgba(15, 107, 79, 0.35), transparent 70%),
-          linear-gradient(155deg, #04120E 0%, #071C16 60%, #0A2E23 100%);
+      body {
+        font-family: 'Inter', system-ui, sans-serif;
+        background-color: #E4E6E3;
+      }
+      .dark body {
+        background-color: #071510;
+      }
+      h1, h2, h3, .font-display {
+        font-family: 'Sora', system-ui, sans-serif;
+      }
+      .font-mono-num {
+        font-family: 'Geist Mono', monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .dot-grid {
+        background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+        background-size: 18px 18px;
+      }
+      .dot-grid-light {
+        background-image: radial-gradient(rgba(6, 67, 40, 0.06) 1px, transparent 1px);
+        background-size: 18px 18px;
+      }
+      .stat-mint-card {
+        background: linear-gradient(165deg, #F3F7F4 0%, #D9EAE0 48%, #B2D4BF 100%);
+      }
+      .dark .stat-mint-card {
+        background: linear-gradient(165deg, #0D2D20 0%, #092419 55%, #064328 100%);
       }
     </style>
   </head>
-  <body class="bg-[#F4F8F5] text-[#0C211A] dark:bg-[#071C16] dark:text-white min-h-screen antialiased">
-    <!-- Top Header -->
-    <header class="mesh-header text-white border-b border-emerald-900/60">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <img
-            src="../public/logo.png"
-            onerror="this.style.display='none'"
-            alt="MoneyMate"
-            class="w-10 h-10 rounded-2xl shadow-md object-cover"
-          />
-          <div>
-            <div class="flex items-center gap-2">
-              <span class="font-display text-lg font-extrabold tracking-tight">
-                Money<span class="text-emerald-400">Mate</span> Database
-              </span>
-              <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200">
-                Owner Only
-              </span>
-            </div>
-            <div class="text-[11px] text-emerald-200/75 font-mono-num" id="project-url-label">
-              https://czmrqkftvlkwbepdihmf.supabase.co
+  <body class="text-[#141C18] dark:text-white min-h-screen antialiased">
+    <!-- ==================== OWNER LOCK LOGIN SCREEN ==================== -->
+    <section id="auth-view" class="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div class="w-full max-w-md bg-white dark:bg-[#0D231B] rounded-[28px] shadow-xl border border-black/5 dark:border-emerald-800/40 p-6 sm:p-8 space-y-5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <img
+              src="../public/logo.png"
+              onerror="this.style.display='none'"
+              alt="MoneyMate"
+              class="w-10 h-10 rounded-2xl object-cover shadow"
+            />
+            <div>
+              <div class="font-display text-lg font-extrabold tracking-tight">MoneyMate</div>
+              <div class="text-[11px] text-gray-500 dark:text-emerald-200/70 font-mono-num" id="auth-url-label">
+                czmrqkftvlkwbepdihmf.supabase.co
+              </div>
             </div>
           </div>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <span id="connection-pill" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 text-xs font-semibold text-emerald-200">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100 dark:bg-white/10 text-[11px] font-semibold">
             <span class="w-2 h-2 rounded-full bg-amber-400" id="status-dot"></span>
-            <span id="status-text">Checking Server...</span>
+            <span id="status-text">Checking...</span>
           </span>
+        </div>
 
-          <button
-            id="theme-toggle"
-            type="button"
-            class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition"
-          >
-            Toggle Theme
-          </button>
+        <div class="space-y-1">
+          <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#E8F6EF] dark:bg-emerald-900/50 text-[#064328] dark:text-emerald-300 text-[11px] font-bold">
+            Owner Lock: idimadushanka1118@gmail.com
+          </span>
+          <h1 class="font-display text-2xl font-extrabold pt-1">Database Access</h1>
+          <p class="text-xs text-gray-500 dark:text-emerald-100/70">
+            Only <strong>idimadushanka1118@gmail.com</strong> can unlock and inspect registered MoneyMate users.
+          </p>
+        </div>
 
-          <button
-            id="refresh-btn"
-            type="button"
-            class="hidden px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold transition shadow"
-          >
-            Refresh Data
-          </button>
-
-          <button
-            id="signout-btn"
-            type="button"
-            class="hidden px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-100 text-xs font-bold transition"
-          >
-            Sign Out
+        <div id="server-offline-box" class="hidden p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-800 dark:text-rose-200 space-y-2">
+          <div class="font-bold">Supabase Project Unreachable</div>
+          <p>Could not reach <code class="font-mono" id="offline-url-display"></code>.</p>
+          <button type="button" id="toggle-config-btn" class="px-3 py-1 rounded-lg bg-rose-600 text-white font-bold">
+            Change URL &amp; Key
           </button>
         </div>
+
+        <form id="supabase-config-form" class="hidden p-3.5 rounded-2xl bg-gray-50 dark:bg-[#071510] border border-gray-200 dark:border-emerald-800 space-y-2.5">
+          <input id="cfg-url" type="url" required placeholder="https://yourproject.supabase.co" class="w-full px-3 py-2 rounded-xl border text-xs font-mono dark:bg-[#0D231B] dark:border-emerald-800" />
+          <input id="cfg-anon" type="text" required placeholder="Publishable / Anon key" class="w-full px-3 py-2 rounded-xl border text-xs font-mono dark:bg-[#0D231B] dark:border-emerald-800" />
+          <button type="submit" class="w-full py-2 rounded-xl bg-[#064328] text-white text-xs font-bold">Save &amp; Test</button>
+        </form>
+
+        <div class="flex p-1 bg-gray-100 dark:bg-[#071510] rounded-xl gap-1">
+          <button type="button" id="tab-admin-login" class="flex-1 py-2 text-xs font-bold rounded-lg bg-white dark:bg-[#0D231B] shadow">
+            Owner Login
+          </button>
+          <button type="button" id="tab-service-key" class="flex-1 py-2 text-xs font-bold rounded-lg text-gray-500">
+            Service Role Key
+          </button>
+        </div>
+
+        <div id="auth-error" class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-200"></div>
+
+        <div id="panel-admin-login" class="space-y-3.5">
+          <button type="button" id="google-admin-btn" class="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border border-gray-200 dark:border-emerald-800 hover:border-[#064328] font-bold text-xs sm:text-sm transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
+              <path fill="#34A853" d="M3.5 7.4l3.2 2.3C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.5 5z" />
+              <path fill="#FBBC05" d="M12 21.6c2.5 0 4.6-.8 6.1-2.2l-2.9-2.3c-.8.5-1.8.9-3.2.9-2.5 0-4.6-1.7-5.4-4l-3.2 2.5c1.6 3 4.8 5.1 8.6 5.1z" />
+              <path fill="#4285F4" d="M21.5 13H12v3.9h5.4c-.3 1.2-1 2.2-2.2 2.9l2.9 2.3c1.7-1.6 3.5-4.1 3.5-7.8 0-.5-.1-.9-.1-1.3z" />
+            </svg>
+            <span>Sign In with Owner Google</span>
+          </button>
+
+          <form id="email-admin-form" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold mb-1">Owner Email</label>
+              <input id="admin-email" type="email" required value="idimadushanka1118@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-sm outline-none focus:border-[#064328]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Password</label>
+              <input id="admin-password" type="password" required placeholder="Enter password" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-sm outline-none focus:border-[#064328]" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-[#064328] hover:bg-[#095936] text-white font-bold text-sm transition shadow">
+              Unlock Owner Dashboard
+            </button>
+            <button type="button" id="create-owner-btn" class="w-full py-2 rounded-2xl border border-gray-200 dark:border-emerald-800 hover:bg-gray-50 dark:hover:bg-white/5 text-xs font-bold text-[#064328] dark:text-emerald-300 transition">
+              First Time? Register Owner Account
+            </button>
+          </form>
+        </div>
+
+        <form id="panel-service-key" class="hidden space-y-3">
+          <input id="svc-url" type="url" value="https://czmrqkftvlkwbepdihmf.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-xs font-mono" />
+          <input id="svc-key" type="password" required placeholder="Paste Supabase service_role key..." class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-xs font-mono" />
+          <button type="submit" class="w-full py-3 rounded-2xl bg-[#064328] hover:bg-[#095936] text-white font-bold text-sm transition">
+            Connect with Service Key
+          </button>
+        </form>
       </div>
-    </header>
+    </section>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <!-- AUTH / OWNER LOCK VIEW -->
-      <section id="auth-view" class="max-w-xl mx-auto">
-        <div class="bg-white dark:bg-[#0D261D] rounded-3xl border border-[#DCE7E1] dark:border-emerald-800/50 shadow-xl p-6 sm:p-8 space-y-5">
-          <div class="text-center space-y-2">
-            <div class="inline-flex items-center px-3 py-1 rounded-full bg-[#E8F6EF] dark:bg-emerald-900/50 text-[#0F6B4F] dark:text-emerald-300 text-xs font-bold">
-              Owner Lock: idimadushanka1118@gmail.com
-            </div>
-            <h1 class="font-display text-2xl font-extrabold">MoneyMate Owner Database</h1>
-            <p class="text-xs sm:text-sm text-[#5B6F67] dark:text-emerald-100/75">
-              Only the verified owner (<strong class="font-mono">idimadushanka1118@gmail.com</strong>) can unlock and view all registered users and login records.
-            </p>
-          </div>
-
-          <!-- Live Server Health Warning (shown automatically if Supabase URL is unreachable/paused) -->
-          <div id="server-offline-box" class="hidden p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-100 space-y-2.5">
-            <div class="font-extrabold text-rose-700 dark:text-rose-200">
-              Supabase Project Unreachable ("Failed to fetch")
-            </div>
-            <p class="leading-relaxed">
-              The configured Supabase URL (<code class="font-mono" id="offline-url-display"></code>) is not responding (it may be <strong>paused</strong> or <strong>deleted</strong> in Supabase Dashboard). Restore it in <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer" class="underline font-bold">supabase.com/dashboard</a>, or enter your active Supabase Project URL &amp; Anon Key below:
-            </p>
-            <button
-              type="button"
-              id="toggle-config-btn"
-              class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition"
-            >
-              Change Supabase URL &amp; Key
-            </button>
-          </div>
-
-          <!-- Inline Supabase Config Form -->
-          <form id="supabase-config-form" class="hidden p-4 rounded-2xl bg-[#F4F8F5] dark:bg-[#071C16] border border-[#DCE7E1] dark:border-emerald-800 space-y-3">
-            <div class="text-xs font-bold">Connect Active Supabase Project</div>
-            <div>
-              <label class="block text-[11px] font-bold mb-1">Supabase Project URL</label>
-              <input
-                id="cfg-url"
-                type="url"
-                required
-                placeholder="https://yourproject.supabase.co"
-                class="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-white dark:bg-[#0D261D] text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold mb-1">Supabase Anon / Publishable Key</label>
-              <input
-                id="cfg-anon"
-                type="text"
-                required
-                placeholder="sb_publishable_... or eyJ..."
-                class="w-full px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-white dark:bg-[#0D261D] text-xs font-mono"
-              />
-            </div>
-            <button
-              type="submit"
-              class="w-full py-2.5 rounded-xl bg-[#0F6B4F] hover:bg-[#16A36A] text-white font-bold text-xs transition"
-            >
-              Save &amp; Test Connection
-            </button>
-          </form>
-
-          <div class="flex p-1 bg-gray-100 dark:bg-[#071C16] rounded-xl gap-1">
-            <button
-              type="button"
-              id="tab-admin-login"
-              class="flex-1 py-2 text-xs font-bold rounded-lg bg-white dark:bg-[#0D261D] shadow text-[#0C211A] dark:text-white"
-            >
-              Owner Login
-            </button>
-            <button
-              type="button"
-              id="tab-service-key"
-              class="flex-1 py-2 text-xs font-bold rounded-lg text-[#5B6F67] dark:text-emerald-200/70"
-            >
-              Service Role Key
-            </button>
-          </div>
-
-          <div id="auth-error" class="hidden p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-semibold text-rose-700 dark:text-rose-200"></div>
-
-          <!-- Panel 1: Owner Login -->
-          <div id="panel-admin-login" class="space-y-4">
-            <button
-              type="button"
-              id="google-admin-btn"
-              class="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-2xl border-2 border-[#16A36A]/40 hover:border-[#16A36A] bg-white dark:bg-[#071C16] font-bold text-sm transition"
-            >
-              <svg class="w-4 h-4" viewBox="0 0 24 24">
-                <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12S6.7 21.6 12 21.6c6.9 0 9.6-4.8 9.6-7.3 0-.5-.1-.9-.1-1.3H12z" />
-                <path fill="#34A853" d="M3.5 7.4l3.2 2.3C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4c-3.7 0-6.9 2.1-8.5 5z" />
-                <path fill="#FBBC05" d="M12 21.6c2.5 0 4.6-.8 6.1-2.2l-2.9-2.3c-.8.5-1.8.9-3.2.9-2.5 0-4.6-1.7-5.4-4l-3.2 2.5c1.6 3 4.8 5.1 8.6 5.1z" />
-                <path fill="#4285F4" d="M21.5 13H12v3.9h5.4c-.3 1.2-1 2.2-2.2 2.9l2.9 2.3c1.7-1.6 3.5-4.1 3.5-7.8 0-.5-.1-.9-.1-1.3z" />
-              </svg>
-              <span>Sign In with Owner Google</span>
-            </button>
-
-            <div class="relative text-center">
-              <div class="absolute inset-0 flex items-center">
-                <div class="w-full border-t border-[#DCE7E1] dark:border-emerald-800/60"></div>
+    <!-- ==================== MAIN DASHBOARD SHELL (EXACT REFERENCE UI) ==================== -->
+    <section id="dashboard-view" class="hidden p-3 sm:p-5 lg:p-6 max-w-[1440px] mx-auto">
+      <div class="flex flex-col lg:flex-row gap-5 items-stretch">
+        <!-- LEFT FLOATING SIDEBAR -->
+        <aside class="w-full lg:w-[250px] shrink-0 bg-white dark:bg-[#0D231B] rounded-[28px] p-5 flex flex-col justify-between shadow-sm border border-black/[0.03] dark:border-emerald-800/30">
+          <div class="space-y-6">
+            <!-- Brand Header -->
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#064328] p-1 flex items-center justify-center shadow-sm overflow-hidden">
+                  <img
+                    src="../public/logo.png"
+                    onerror="this.style.display='none'"
+                    alt="MoneyMate"
+                    class="w-full h-full object-cover rounded-lg"
+                  />
+                </div>
+                <span class="font-display text-lg font-extrabold tracking-tight text-[#141C18] dark:text-white">
+                  MoneyMate
+                </span>
               </div>
-              <span class="relative bg-white dark:bg-[#0D261D] px-3 text-[11px] uppercase font-bold text-[#5B6F67]">
-                Or Owner Email & Password
-              </span>
             </div>
 
-            <form id="email-admin-form" class="space-y-3">
-              <div>
-                <label class="block text-xs font-bold mb-1">Owner Email</label>
+            <!-- MENU GROUP -->
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400 px-3 mb-2">
+                Menu
+              </div>
+              <nav class="space-y-1">
+                <button type="button" data-nav="overview" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-semibold bg-[#064328] text-white shadow-sm transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+                  <span>Dashboard</span>
+                </button>
+                <button type="button" data-nav="users" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span>Users</span>
+                  </span>
+                  <span id="sidebar-user-badge" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#E8F6EF] dark:bg-emerald-900/60 text-[#064328] dark:text-emerald-200">0</span>
+                </button>
+                <button type="button" data-nav="logs" class="nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition">
+                  <span class="flex items-center gap-3">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+                    <span>Login Logs</span>
+                  </span>
+                  <span id="sidebar-log-badge" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-emerald-200">0</span>
+                </button>
+              </nav>
+            </div>
+
+            <!-- DATABASE GROUP -->
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400 px-3 mb-2">
+                Database
+              </div>
+              <div class="space-y-1">
+                <button type="button" data-nav="setup" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                  <span>SQL &amp; OAuth</span>
+                </button>
+                <button type="button" id="export-csv-sidebar" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  <span>Export CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- TOOLS GROUP -->
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-gray-400 px-3 mb-2">
+                Tools
+              </div>
+              <div class="space-y-1">
+                <button type="button" id="theme-toggle" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/></svg>
+                  <span>Dark / Light</span>
+                </button>
+                <button type="button" id="signout-btn" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition">
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Dark Emerald Card (matching Upgrade Pro card in reference) -->
+          <div class="mt-6 rounded-[24px] bg-[#04140D] text-white p-4 relative overflow-hidden dot-grid">
+            <div class="w-7 h-7 rounded-lg bg-[#064328] flex items-center justify-center mb-3">
+              <img src="../public/logo.png" onerror="this.style.display='none'" alt="" class="w-5 h-5 rounded object-cover" />
+            </div>
+            <div class="font-display text-sm font-bold">Live Sync Active</div>
+            <p class="text-[11px] text-emerald-100/65 mt-1 leading-relaxed" id="sidebar-project-tag">
+              czmrqkftvlkwbepdihmf
+            </p>
+            <button
+              type="button"
+              id="refresh-btn"
+              class="mt-3.5 w-full py-2.5 rounded-full bg-[#064328] hover:bg-[#0B5D38] text-emerald-200 text-xs font-bold transition"
+            >
+              Refresh Live DB
+            </button>
+          </div>
+        </aside>
+
+        <!-- RIGHT MAIN CONTENT AREA -->
+        <div class="flex-1 min-w-0 space-y-5">
+          <!-- Top Header Bar -->
+          <header class="flex flex-wrap items-center justify-between gap-4 px-1 pt-1">
+            <div>
+              <h1 id="page-title" class="font-display text-2xl sm:text-[1.7rem] font-extrabold tracking-tight">
+                Database Report
+              </h1>
+              <p id="today-date-label" class="text-xs sm:text-sm text-gray-500 dark:text-emerald-200/70 mt-0.5"></p>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <!-- Quick Search -->
+              <div class="hidden sm:flex items-center bg-white dark:bg-[#0D231B] rounded-full px-3.5 py-2 shadow-sm border border-black/[0.04] dark:border-emerald-800/40">
+                <svg class="w-4 h-4 text-gray-400 mr-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <input
-                  id="admin-email"
-                  type="email"
-                  required
-                  value="idimadushanka1118@gmail.com"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-sm outline-none focus:border-[#16A36A]"
+                  id="quick-search"
+                  type="search"
+                  placeholder="Search user or email..."
+                  class="bg-transparent text-xs outline-none w-40 dark:text-white"
                 />
               </div>
-              <div>
-                <label class="block text-xs font-bold mb-1">Password</label>
-                <input
-                  id="admin-password"
-                  type="password"
-                  required
-                  placeholder="Enter your Supabase password"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-sm outline-none focus:border-[#16A36A]"
-                />
+
+              <!-- Activity Bell Button -->
+              <button
+                type="button"
+                id="bell-btn"
+                title="View Login Activity"
+                class="w-10 h-10 rounded-full bg-white dark:bg-[#0D231B] shadow-sm flex items-center justify-center relative hover:scale-105 transition"
+              >
+                <svg class="w-4 h-4 text-gray-700 dark:text-emerald-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span id="bell-dot" class="hidden absolute top-2 right-2.5 w-2 h-2 rounded-full bg-rose-500"></span>
+              </button>
+
+              <!-- Owner Profile Pill -->
+              <div class="flex items-center gap-2.5 bg-white dark:bg-[#0D231B] rounded-full pl-1.5 pr-4 py-1.5 shadow-sm border border-black/[0.04] dark:border-emerald-800/40">
+                <div class="w-8 h-8 rounded-full bg-[#E8F6EF] dark:bg-emerald-900/60 text-[#064328] dark:text-emerald-200 flex items-center justify-center font-bold text-xs">
+                  I
+                </div>
+                <div class="leading-tight">
+                  <div class="text-xs font-bold truncate max-w-[140px]" id="owner-name-pill">idimadushanka1118</div>
+                  <div class="text-[10px] text-gray-500 dark:text-emerald-200/70">Database Owner</div>
+                </div>
               </div>
-              <button
-                type="submit"
-                class="w-full py-3 rounded-2xl bg-[#0F6B4F] hover:bg-[#16A36A] text-white font-bold text-sm transition shadow"
-              >
-                Unlock Owner Database
-              </button>
-              <button
-                type="button"
-                id="create-owner-btn"
-                class="w-full py-2.5 rounded-2xl border border-[#DCE7E1] dark:border-emerald-800 hover:bg-[#E8F6EF] dark:hover:bg-white/5 text-xs font-bold text-[#0F6B4F] dark:text-emerald-300 transition"
-              >
-                First Time? Register Owner Account (idimadushanka1118@gmail.com)
-              </button>
-            </form>
-          </div>
-
-          <!-- Panel 2: Direct Service Key (In-memory only) -->
-          <form id="panel-service-key" class="hidden space-y-3">
-            <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
-              Your <strong>service_role</strong> key stays only in browser memory for this session. Find it in Supabase Dashboard → Project Settings → API.
             </div>
-            <div>
-              <label class="block text-xs font-bold mb-1">Supabase Project URL</label>
-              <input
-                id="svc-url"
-                type="url"
-                value="https://czmrqkftvlkwbepdihmf.supabase.co"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs font-mono outline-none focus:border-[#16A36A]"
-              />
+          </header>
+
+          <div id="data-warning" class="hidden p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"></div>
+
+          <!-- ==================== VIEW 1: OVERVIEW (1:1 REFERENCE LAYOUT) ==================== -->
+          <div id="view-overview" class="space-y-5">
+            <!-- Top Row: 2x2 KPI Cards (Left) + Mint Pie Chart Card (Right) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <!-- Left 2x2 KPIs -->
+              <div class="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Card 1: Hero Dark Green Card -->
+                <div
+                  onclick="switchNav('users')"
+                  class="cursor-pointer rounded-[26px] bg-[#064328] text-white p-5 sm:p-6 dot-grid shadow-sm hover:-translate-y-0.5 transition flex flex-col justify-between min-h-[168px]"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-10 h-10 rounded-full bg-white text-[#064328] flex items-center justify-center shadow-sm">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </div>
+                    <span id="kpi1-pill" class="px-3 py-1 rounded-full bg-[#59CE2E] text-[#052918] text-[11px] font-extrabold font-mono-num">
+                      Live DB
+                    </span>
+                  </div>
+                  <div class="mt-4">
+                    <div class="text-xs text-emerald-100/80 font-medium">Total Users</div>
+                    <div class="flex items-end gap-3 mt-1">
+                      <span id="kpi-total-users" class="font-mono-num text-3xl sm:text-4xl font-extrabold leading-none">0</span>
+                      <span class="text-[11px] text-emerald-100/70 leading-tight">Registered<br />Accounts</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 2: Total Logins -->
+                <div
+                  onclick="switchNav('logs')"
+                  class="cursor-pointer rounded-[26px] bg-white dark:bg-[#0D231B] p-5 sm:p-6 dot-grid-light shadow-sm hover:-translate-y-0.5 transition flex flex-col justify-between min-h-[168px]"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-white/10 text-[#141C18] dark:text-emerald-200 flex items-center justify-center">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+                    </div>
+                    <span id="kpi2-pill" class="px-3 py-1 rounded-full bg-[#59CE2E] text-[#052918] text-[11px] font-extrabold font-mono-num">
+                      +0 Today
+                    </span>
+                  </div>
+                  <div class="mt-4">
+                    <div class="text-xs text-gray-500 dark:text-emerald-200/75 font-medium">Total Logins</div>
+                    <div class="flex items-end gap-3 mt-1">
+                      <span id="kpi-total-logins" class="font-mono-num text-3xl sm:text-4xl font-extrabold leading-none">0</span>
+                      <span class="text-[11px] text-gray-400 dark:text-emerald-200/60 leading-tight">Recorded<br />Sessions</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 3: Google Verified -->
+                <div class="rounded-[26px] bg-white dark:bg-[#0D231B] p-5 sm:p-6 dot-grid-light shadow-sm flex flex-col justify-between min-h-[168px]">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-white/10 text-[#141C18] dark:text-emerald-200 flex items-center justify-center">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </div>
+                    <span id="kpi3-pill" class="px-3 py-1 rounded-full bg-[#064328] text-white text-[11px] font-extrabold font-mono-num">
+                      0%
+                    </span>
+                  </div>
+                  <div class="mt-4">
+                    <div class="text-xs text-gray-500 dark:text-emerald-200/75 font-medium">Google Verified</div>
+                    <div class="flex items-end gap-3 mt-1">
+                      <span id="kpi-google-users" class="font-mono-num text-3xl sm:text-4xl font-extrabold leading-none">0</span>
+                      <span id="kpi-email-sub" class="text-[11px] text-gray-400 dark:text-emerald-200/60 leading-tight">0 Email<br />Accounts</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 4: Mobile / Android APK -->
+                <div class="rounded-[26px] bg-white dark:bg-[#0D231B] p-5 sm:p-6 dot-grid-light shadow-sm flex flex-col justify-between min-h-[168px]">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-white/10 text-[#141C18] dark:text-emerald-200 flex items-center justify-center">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                    </div>
+                    <span id="kpi4-pill" class="px-3 py-1 rounded-full bg-[#59CE2E] text-[#052918] text-[11px] font-extrabold font-mono-num">
+                      0%
+                    </span>
+                  </div>
+                  <div class="mt-4">
+                    <div class="text-xs text-gray-500 dark:text-emerald-200/75 font-medium">Mobile &amp; Android</div>
+                    <div class="flex items-end gap-3 mt-1">
+                      <span id="kpi-mobile-users" class="font-mono-num text-3xl sm:text-4xl font-extrabold leading-none">0</span>
+                      <span id="kpi-desktop-sub" class="text-[11px] text-gray-400 dark:text-emerald-200/60 leading-tight">0 Desktop<br />Web Users</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Tall Mint Pie Chart Card ("User Statistic") -->
+              <div class="xl:col-span-5 rounded-[28px] stat-mint-card p-6 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 class="font-display text-lg font-extrabold">User Statistic</h2>
+                    <p class="text-xs text-gray-600 dark:text-emerald-200/75">Auth &amp; active breakdown</p>
+                  </div>
+                  <select id="stat-range" class="px-3 py-1.5 rounded-full bg-white/80 dark:bg-[#0D231B]/90 text-xs font-semibold outline-none shadow-sm">
+                    <option value="all">All Time</option>
+                    <option value="30d">Last 30 Days</option>
+                    <option value="today">Today</option>
+                  </select>
+                </div>
+
+                <!-- Dynamic SVG Pie Chart -->
+                <div class="my-4 flex items-center justify-center">
+                  <svg id="pie-chart-svg" viewBox="0 0 200 200" class="w-48 h-48 drop-shadow-sm"></svg>
+                </div>
+
+                <!-- 3 Real Breakdown Rows -->
+                <div id="pie-legend-rows" class="space-y-2.5 text-xs"></div>
+              </div>
             </div>
-            <div>
-              <label class="block text-xs font-bold mb-1">Service Role Key (sb_secret_... or eyJ...)</label>
-              <input
-                id="svc-key"
-                type="password"
-                required
-                placeholder="Paste Supabase service_role key..."
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs font-mono outline-none focus:border-[#16A36A]"
-              />
-            </div>
-            <button
-              type="submit"
-              class="w-full py-3 rounded-2xl bg-[#0F6B4F] hover:bg-[#16A36A] text-white font-bold text-sm transition shadow"
-            >
-              Connect &amp; View All Users
-            </button>
-          </form>
 
-          <div class="flex items-center justify-between text-[11px] text-[#5B6F67] dark:text-emerald-200/70 pt-1">
-            <span>Only idimadushanka1118@gmail.com permitted</span>
-            <button
-              type="button"
-              id="open-config-link"
-              class="font-bold text-[#0F6B4F] dark:text-emerald-300 underline"
-            >
-              Supabase Config
-            </button>
-          </div>
-        </div>
-      </section>
+            <!-- Bottom Row: Capsule Dual-Bar Chart (Left) + Overlapping Circles Platform Growth (Right) -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <!-- Bar Chart Card -->
+              <div class="xl:col-span-7 rounded-[28px] bg-white dark:bg-[#0D231B] p-6 shadow-sm flex flex-col justify-between">
+                <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                  <div>
+                    <h2 class="font-display text-lg font-extrabold">User Activity</h2>
+                    <p class="text-xs text-gray-500 dark:text-emerald-200/75">Track signups &amp; login events</p>
+                    <div class="flex items-center gap-4 mt-2.5 text-xs font-semibold">
+                      <span class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#14A44D]"></span> New Users
+                      </span>
+                      <span class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#064328]"></span> Logins
+                      </span>
+                    </div>
+                  </div>
+                  <select id="bar-range" class="px-3.5 py-1.5 rounded-full bg-gray-100 dark:bg-white/10 text-xs font-semibold outline-none">
+                    <option value="6m">Last 6 Months</option>
+                    <option value="7d">Last 7 Days</option>
+                  </select>
+                </div>
 
-      <!-- DASHBOARD VIEW -->
-      <section id="dashboard-view" class="hidden space-y-6">
-        <!-- KPI Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="p-5 rounded-3xl bg-white dark:bg-[#0D261D] border border-[#DCE7E1] dark:border-emerald-800/50 shadow-sm">
-            <div class="text-xs font-semibold text-[#5B6F67] dark:text-emerald-200/75">Total Registered Users</div>
-            <div id="kpi-total-users" class="font-mono-num text-3xl font-extrabold mt-1 text-[#0C211A] dark:text-white">0</div>
-            <div class="text-[11px] text-emerald-600 dark:text-emerald-300 font-semibold mt-1">All profiles in DB</div>
-          </div>
+                <div id="capsule-bar-chart" class="h-52 flex items-end justify-between gap-3 pt-4 border-b border-gray-100 dark:border-emerald-900/50 pb-2"></div>
+              </div>
 
-          <div class="p-5 rounded-3xl bg-white dark:bg-[#0D261D] border border-[#DCE7E1] dark:border-emerald-800/50 shadow-sm">
-            <div class="text-xs font-semibold text-[#5B6F67] dark:text-emerald-200/75">Google Sign-In Users</div>
-            <div id="kpi-google-users" class="font-mono-num text-3xl font-extrabold mt-1 text-[#16A36A]">0</div>
-            <div id="kpi-email-users" class="text-[11px] text-[#5B6F67] dark:text-emerald-200/75 mt-1">0 Email/Password users</div>
-          </div>
+              <!-- Overlapping Circles Card ("Platform Growth") -->
+              <div class="xl:col-span-5 rounded-[28px] bg-white dark:bg-[#0D231B] p-6 shadow-sm flex flex-col justify-between">
+                <div class="flex items-start justify-between gap-2 mb-4">
+                  <div>
+                    <h2 class="font-display text-lg font-extrabold">Platform Growth</h2>
+                    <p class="text-xs text-gray-500 dark:text-emerald-200/75">Users by device platform</p>
+                  </div>
+                  <span class="px-3 py-1 rounded-full bg-gray-100 dark:bg-white/10 text-xs font-semibold">Live</span>
+                </div>
 
-          <div class="p-5 rounded-3xl bg-white dark:bg-[#0D261D] border border-[#DCE7E1] dark:border-emerald-800/50 shadow-sm">
-            <div class="text-xs font-semibold text-[#5B6F67] dark:text-emerald-200/75">Logins Today</div>
-            <div id="kpi-logins-today" class="font-mono-num text-3xl font-extrabold mt-1 text-[#0C211A] dark:text-white">0</div>
-            <div id="kpi-total-logs" class="text-[11px] text-[#5B6F67] dark:text-emerald-200/75 mt-1">0 total login events</div>
-          </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center my-auto">
+                  <!-- Overlapping Emerald Circles -->
+                  <div class="sm:col-span-5 flex items-center justify-center">
+                    <div id="bubble-cluster" class="relative w-44 h-44"></div>
+                  </div>
 
-          <div class="p-5 rounded-3xl bg-white dark:bg-[#0D261D] border border-[#DCE7E1] dark:border-emerald-800/50 shadow-sm">
-            <div class="text-xs font-semibold text-[#5B6F67] dark:text-emerald-200/75">Phone vs Desktop Users</div>
-            <div id="kpi-mobile-users" class="font-mono-num text-3xl font-extrabold mt-1 text-[#0C211A] dark:text-white">0</div>
-            <div id="kpi-desktop-users" class="text-[11px] text-[#5B6F67] dark:text-emerald-200/75 mt-1">0 Desktop Web logins</div>
-          </div>
-        </div>
-
-        <!-- Tabs + Controls -->
-        <div class="bg-white dark:bg-[#0D261D] rounded-3xl border border-[#DCE7E1] dark:border-emerald-800/50 shadow-sm overflow-hidden">
-          <div class="p-4 sm:p-5 border-b border-[#DCE7E1] dark:border-emerald-800/50 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-view-tab="users"
-                class="view-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0F6B4F] text-white"
-              >
-                Registered Users
-              </button>
-              <button
-                type="button"
-                data-view-tab="logs"
-                class="view-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#F4F8F5] dark:bg-[#071C16] text-[#5B6F67] dark:text-emerald-200"
-              >
-                Login Activity Feed
-              </button>
-              <button
-                type="button"
-                data-view-tab="setup"
-                class="view-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#F4F8F5] dark:bg-[#071C16] text-[#5B6F67] dark:text-emerald-200"
-              >
-                SQL &amp; OAuth Checklist
-              </button>
+                  <!-- Platform Progress Bars -->
+                  <div id="platform-bars" class="sm:col-span-7 space-y-3"></div>
+                </div>
+              </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-              <input
-                id="search-input"
-                type="search"
-                placeholder="Search name, email, platform..."
-                class="px-3.5 py-2 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs sm:text-sm outline-none focus:border-[#16A36A] min-w-[220px]"
-              />
-              <select
-                id="provider-filter"
-                class="px-3 py-2 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs sm:text-sm outline-none"
-              >
-                <option value="all">All Providers</option>
-                <option value="google">Google Only</option>
-                <option value="email">Email Only</option>
-              </select>
-              <button
-                id="export-csv-btn"
-                type="button"
-                class="px-3.5 py-2 rounded-xl bg-[#E8F6EF] dark:bg-emerald-900/50 text-[#0F6B4F] dark:text-emerald-200 text-xs font-bold hover:opacity-90 transition"
-              >
+            <!-- Quick Preview Strip of Real Logged-In Users -->
+            <div class="rounded-[28px] bg-white dark:bg-[#0D231B] p-5 sm:p-6 shadow-sm">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="font-display text-base sm:text-lg font-extrabold">Recent Logged-In Users</h2>
+                  <p class="text-xs text-gray-500 dark:text-emerald-200/70">Live records from <code class="font-mono">user_profiles</code></p>
+                </div>
+                <button type="button" onclick="switchNav('users')" class="px-4 py-2 rounded-full bg-[#064328] text-white text-xs font-bold hover:opacity-90 transition">
+                  View All Users
+                </button>
+              </div>
+              <div id="overview-users-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+            </div>
+          </div>
+
+          <!-- ==================== VIEW 2: FULL USERS DIRECTORY ==================== -->
+          <div id="view-users" class="hidden rounded-[28px] bg-white dark:bg-[#0D231B] shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-gray-100 dark:border-emerald-800/40 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="search-input" type="search" placeholder="Search name, email, platform..." class="px-4 py-2 rounded-full border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-xs sm:text-sm outline-none min-w-[230px]" />
+                <select id="provider-filter" class="px-3.5 py-2 rounded-full border border-gray-200 dark:border-emerald-800 bg-gray-50 dark:bg-[#071510] text-xs sm:text-sm outline-none">
+                  <option value="all">All Providers</option>
+                  <option value="google">Google Only</option>
+                  <option value="email">Email Only</option>
+                </select>
+              </div>
+              <button id="export-csv-btn" type="button" class="px-4 py-2 rounded-full bg-[#064328] text-white text-xs font-bold">
                 Export CSV
               </button>
             </div>
-          </div>
-
-          <div id="data-warning" class="hidden m-4 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"></div>
-
-          <!-- Users Table -->
-          <div id="tab-panel-users" class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-              <thead>
-                <tr class="border-b border-[#DCE7E1] dark:border-emerald-800/50 text-[11px] uppercase tracking-wider text-[#5B6F67] dark:text-emerald-200/70 bg-[#F4F8F5]/70 dark:bg-[#071C16]/60">
-                  <th class="py-3.5 px-5 font-bold">User</th>
-                  <th class="py-3.5 px-4 font-bold">Auth Provider</th>
-                  <th class="py-3.5 px-4 font-bold">Platform / Version</th>
-                  <th class="py-3.5 px-4 font-bold">Last Login</th>
-                  <th class="py-3.5 px-4 font-bold">Logins</th>
-                  <th class="py-3.5 px-4 font-bold">Currency</th>
-                  <th class="py-3.5 px-5 font-bold text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody id="users-tbody" class="divide-y divide-[#DCE7E1]/70 dark:divide-emerald-800/40 text-sm"></tbody>
-            </table>
-            <div id="users-empty" class="hidden py-12 text-center text-sm text-[#5B6F67] dark:text-emerald-200/70">
-              No matching users found.
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-gray-100 dark:border-emerald-800/40 text-[11px] uppercase tracking-wider text-gray-500 dark:text-emerald-200/70 bg-gray-50/70 dark:bg-[#071510]/60">
+                    <th class="py-3.5 px-5 font-bold">User</th>
+                    <th class="py-3.5 px-4 font-bold">Provider</th>
+                    <th class="py-3.5 px-4 font-bold">Platform</th>
+                    <th class="py-3.5 px-4 font-bold">Last Login</th>
+                    <th class="py-3.5 px-4 font-bold">Logins</th>
+                    <th class="py-3.5 px-4 font-bold">Currency</th>
+                    <th class="py-3.5 px-5 font-bold text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="users-tbody" class="divide-y divide-gray-100 dark:divide-emerald-800/30 text-sm"></tbody>
+              </table>
+              <div id="users-empty" class="hidden py-12 text-center text-sm text-gray-500">No users found.</div>
             </div>
           </div>
 
-          <!-- Login Activity Logs -->
-          <div id="tab-panel-logs" class="hidden p-4 sm:p-5 space-y-2.5">
+          <!-- ==================== VIEW 3: LOGIN ACTIVITY LOGS ==================== -->
+          <div id="view-logs" class="hidden rounded-[28px] bg-white dark:bg-[#0D231B] p-5 sm:p-6 shadow-sm space-y-3">
             <div id="logs-list" class="space-y-2.5"></div>
-            <div id="logs-empty" class="hidden py-10 text-center text-sm text-[#5B6F67] dark:text-emerald-200/70">
-              No login events recorded yet. Run <code class="font-mono">database-setup.sql</code> and sign in to see live logs here.
+            <div id="logs-empty" class="hidden py-12 text-center text-sm text-gray-500">
+              No login events recorded yet. Sign in from MoneyMate to see live logs here.
             </div>
           </div>
 
-          <!-- Setup Checklist -->
-          <div id="tab-panel-setup" class="hidden p-6 space-y-4 text-sm">
-            <h3 class="font-display text-lg font-bold">1. Supabase Redirect URLs for All-Phone Google Login</h3>
-            <p class="text-xs sm:text-sm text-[#5B6F67] dark:text-emerald-100/80">
-              In <strong>Supabase Dashboard → Authentication → URL Configuration → Redirect URLs</strong>, make sure these URLs are added:
-            </p>
-            <div class="p-4 rounded-2xl bg-[#071C16] text-emerald-200 font-mono text-xs space-y-1.5">
+          <!-- ==================== VIEW 4: SQL & OAUTH CHECKLIST ==================== -->
+          <div id="view-setup" class="hidden rounded-[28px] bg-white dark:bg-[#0D231B] p-6 shadow-sm space-y-4 text-sm">
+            <h3 class="font-display text-lg font-extrabold">Supabase Redirect URLs (Phones &amp; APK)</h3>
+            <div class="p-4 rounded-2xl bg-[#04140D] text-emerald-200 font-mono text-xs space-y-1.5">
               <div>https://rif-air.github.io/moneymate-/</div>
               <div>https://rif-air.github.io/moneymate-/**</div>
               <div>io.moneymate.app://auth-callback</div>
             </div>
-
-            <h3 class="font-display text-lg font-bold pt-2">2. Run database-setup.sql</h3>
-            <p class="text-xs sm:text-sm text-[#5B6F67] dark:text-emerald-100/80">
-              Run <code class="font-mono">detabasss/database-setup.sql</code> once in Supabase SQL Editor. It locks admin read access to <strong>idimadushanka1118@gmail.com</strong>, creates <code class="font-mono">user_login_logs</code>, and backfills all existing signed-up users from <code class="font-mono">auth.users</code>.
+            <h3 class="font-display text-lg font-extrabold pt-2">Owner Access Lock</h3>
+            <p class="text-xs sm:text-sm text-gray-600 dark:text-emerald-100/80">
+              Both UI authentication and PostgreSQL RLS (<code class="font-mono">is_moneymate_admin()</code>) restrict full user visibility strictly to <strong>idimadushanka1118@gmail.com</strong>.
             </p>
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
 
-    <!-- User Detail Modal -->
+    <!-- USER DETAIL MODAL -->
     <div id="user-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="bg-white dark:bg-[#0D261D] rounded-3xl border border-[#DCE7E1] dark:border-emerald-700/50 max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="bg-white dark:bg-[#0D231B] rounded-[28px] max-w-lg w-full p-6 shadow-2xl space-y-4">
         <div class="flex items-start justify-between gap-4">
           <div class="flex items-center gap-3">
-            <div id="modal-avatar" class="w-12 h-12 rounded-2xl bg-[#E8F6EF] text-[#0F6B4F] flex items-center justify-center font-bold text-lg overflow-hidden"></div>
+            <div id="modal-avatar" class="w-12 h-12 rounded-2xl bg-[#E8F6EF] text-[#064328] flex items-center justify-center font-bold text-lg overflow-hidden"></div>
             <div>
               <h3 id="modal-name" class="font-display text-lg font-extrabold">User</h3>
-              <div id="modal-email" class="text-xs text-[#5B6F67] dark:text-emerald-200/75"></div>
+              <div id="modal-email" class="text-xs text-gray-500 dark:text-emerald-200/75"></div>
             </div>
           </div>
-          <button id="modal-close" type="button" class="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-white/10 text-xs font-bold">
+          <button id="modal-close" type="button" class="px-3.5 py-1.5 rounded-full bg-gray-100 dark:bg-white/10 text-xs font-bold">
             Close
           </button>
         </div>
-
-        <div id="modal-meta" class="grid grid-cols-2 gap-3 text-xs"></div>
-
+        <div id="modal-meta" class="grid grid-cols-2 gap-2.5 text-xs"></div>
         <div>
-          <h4 class="text-xs font-bold uppercase tracking-wider text-[#5B6F67] dark:text-emerald-300 mb-2">
-            Recent Login History
-          </h4>
-          <div id="modal-logs" class="space-y-2 max-h-52 overflow-y-auto text-xs"></div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Login History</h4>
+          <div id="modal-logs" class="space-y-2 max-h-48 overflow-y-auto text-xs"></div>
         </div>
       </div>
     </div>
@@ -450,27 +578,24 @@
       const OWNER_EMAIL = 'idimadushanka1118@gmail.com';
       const DEFAULT_URL = 'https://czmrqkftvlkwbepdihmf.supabase.co';
       const DEFAULT_ANON = 'sb_publishable_wV5iDAEC4pJIGtSaCxc2cQ_9modkw1D';
-
       const STORAGE_CFG_URL = 'mm_db_custom_url';
       const STORAGE_CFG_ANON = 'mm_db_custom_anon';
-
-      function getActiveConfig() {
-        const savedUrl = localStorage.getItem(STORAGE_CFG_URL);
-        if (savedUrl && savedUrl.includes('hgnagyomqdbbwwgxxdii')) {
-          localStorage.removeItem(STORAGE_CFG_URL);
-          localStorage.removeItem(STORAGE_CFG_ANON);
-        }
-        const u = localStorage.getItem(STORAGE_CFG_URL) || DEFAULT_URL;
-        const k = localStorage.getItem(STORAGE_CFG_ANON) || DEFAULT_ANON;
-        return { url: u.trim(), anon: k.trim() };
-      }
 
       let client = null;
       let isServiceMode = false;
       let allUsers = [];
       let allLogs = [];
+      let currentView = 'overview';
 
       const $ = id => document.getElementById(id);
+
+      // Format today's date in exact reference style
+      $('today-date-label').textContent = new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      });
 
       if (localStorage.getItem('mm_db_theme') === 'dark') {
         document.documentElement.classList.add('dark');
@@ -480,13 +605,26 @@
         localStorage.setItem('mm_db_theme', isDark ? 'dark' : 'light');
       });
 
+      function getActiveConfig() {
+        const savedUrl = localStorage.getItem(STORAGE_CFG_URL);
+        if (savedUrl && savedUrl.includes('hgnagyomqdbbwwgxxdii')) {
+          localStorage.removeItem(STORAGE_CFG_URL);
+          localStorage.removeItem(STORAGE_CFG_ANON);
+        }
+        return {
+          url: (localStorage.getItem(STORAGE_CFG_URL) || DEFAULT_URL).trim(),
+          anon: (localStorage.getItem(STORAGE_CFG_ANON) || DEFAULT_ANON).trim(),
+        };
+      }
+
       function initAnonClient() {
         const cfg = getActiveConfig();
         if (localStorage.getItem('mm_db_active_project') !== cfg.url) {
           localStorage.removeItem('moneymate-admin-db-auth');
           localStorage.setItem('mm_db_active_project', cfg.url);
         }
-        $('project-url-label').textContent = cfg.url;
+        $('auth-url-label').textContent = cfg.url.replace('https://', '');
+        $('sidebar-project-tag').textContent = cfg.url.replace('https://', '').split('.')[0];
         $('cfg-url').value = cfg.url;
         $('cfg-anon').value = cfg.anon;
         $('svc-url').value = cfg.url;
@@ -506,28 +644,25 @@
         const cfg = getActiveConfig();
         $('offline-url-display').textContent = cfg.url;
         try {
-          const res = await fetch(`${cfg.url}/auth/v1/health`, {
-            headers: { apikey: cfg.anon },
-          });
+          const res = await fetch(`${cfg.url}/auth/v1/health`, { headers: { apikey: cfg.anon } });
           if (res.ok || res.status === 401 || res.status === 403) {
             $('server-offline-box').classList.add('hidden');
-            $('status-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
-            $('status-text').textContent = 'Supabase Online (Locked)';
+            $('status-dot').className = 'w-2 h-2 rounded-full bg-emerald-500';
+            $('status-text').textContent = 'Online';
             return true;
           }
-          throw new Error(`HTTP ${res.status}`);
+          throw new Error('Offline');
         } catch {
           $('server-offline-box').classList.remove('hidden');
           $('status-dot').className = 'w-2 h-2 rounded-full bg-rose-500';
-          $('status-text').textContent = 'Supabase Unreachable';
+          $('status-text').textContent = 'Unreachable';
           return false;
         }
       }
 
       function showAuthError(msg) {
-        const el = $('auth-error');
-        el.textContent = msg;
-        el.classList.remove('hidden');
+        $('auth-error').textContent = msg;
+        $('auth-error').classList.remove('hidden');
       }
 
       function clearAuthError() {
@@ -538,78 +673,81 @@
         return String(email || '').trim().toLowerCase() === OWNER_EMAIL.toLowerCase();
       }
 
-      function setConnectedUI(label) {
+      function setConnectedUI(emailLabel) {
         $('auth-view').classList.add('hidden');
         $('dashboard-view').classList.remove('hidden');
-        $('refresh-btn').classList.remove('hidden');
-        $('signout-btn').classList.remove('hidden');
-        $('status-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
-        $('status-text').textContent = label;
+        $('owner-name-pill').textContent = (emailLabel || OWNER_EMAIL).split('@')[0];
       }
 
       function setDisconnectedUI() {
         $('auth-view').classList.remove('hidden');
         $('dashboard-view').classList.add('hidden');
-        $('refresh-btn').classList.add('hidden');
-        $('signout-btn').classList.add('hidden');
         checkServerHealth();
       }
 
-      $('toggle-config-btn').addEventListener('click', () => {
-        $('supabase-config-form').classList.toggle('hidden');
+      window.switchNav = function (view) {
+        currentView = view;
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.getAttribute('data-nav') === view;
+          btn.className = active
+            ? 'nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-sm font-semibold bg-[#064328] text-white shadow-sm transition'
+            : 'nav-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-sm font-medium text-gray-600 dark:text-emerald-100/80 hover:bg-gray-100 dark:hover:bg-white/5 transition';
+        });
+        $('view-overview').classList.toggle('hidden', view !== 'overview');
+        $('view-users').classList.toggle('hidden', view !== 'users');
+        $('view-logs').classList.toggle('hidden', view !== 'logs');
+        $('view-setup').classList.toggle('hidden', view !== 'setup');
+
+        const titles = {
+          overview: 'Database Report',
+          users: 'Users Directory',
+          logs: 'Login Activity',
+          setup: 'SQL & OAuth Setup',
+        };
+        $('page-title').textContent = titles[view] || 'Database Report';
+      };
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => window.switchNav(btn.getAttribute('data-nav')));
       });
-      $('open-config-link').addEventListener('click', () => {
-        $('supabase-config-form').classList.toggle('hidden');
-      });
+
+      $('bell-btn').addEventListener('click', () => window.switchNav('logs'));
+      $('toggle-config-btn').addEventListener('click', () => $('supabase-config-form').classList.toggle('hidden'));
 
       $('supabase-config-form').addEventListener('submit', async e => {
         e.preventDefault();
-        clearAuthError();
-        const url = $('cfg-url').value.trim().replace(/\/+$/, '');
-        const anon = $('cfg-anon').value.trim();
-        if (!url.startsWith('https://') || !anon) {
-          showAuthError('Enter a valid https:// Supabase URL and Anon Key.');
-          return;
-        }
-        localStorage.setItem(STORAGE_CFG_URL, url);
-        localStorage.setItem(STORAGE_CFG_ANON, anon);
+        localStorage.setItem(STORAGE_CFG_URL, $('cfg-url').value.trim().replace(/\/+$/, ''));
+        localStorage.setItem(STORAGE_CFG_ANON, $('cfg-anon').value.trim());
         initAnonClient();
-        const ok = await checkServerHealth();
-        if (ok) {
-          $('supabase-config-form').classList.add('hidden');
-        } else {
-          showAuthError('Saved, but that Supabase URL still could not be reached. Check if the project is active in Supabase Dashboard.');
-        }
+        await checkServerHealth();
+        $('supabase-config-form').classList.add('hidden');
       });
 
       $('tab-admin-login').addEventListener('click', () => {
         clearAuthError();
         $('panel-admin-login').classList.remove('hidden');
         $('panel-service-key').classList.add('hidden');
-        $('tab-admin-login').classList.add('bg-white', 'dark:bg-[#0D261D]', 'shadow');
-        $('tab-service-key').classList.remove('bg-white', 'dark:bg-[#0D261D]', 'shadow');
+        $('tab-admin-login').classList.add('bg-white', 'dark:bg-[#0D231B]', 'shadow');
+        $('tab-service-key').classList.remove('bg-white', 'dark:bg-[#0D231B]', 'shadow');
       });
 
       $('tab-service-key').addEventListener('click', () => {
         clearAuthError();
         $('panel-service-key').classList.remove('hidden');
         $('panel-admin-login').classList.add('hidden');
-        $('tab-service-key').classList.add('bg-white', 'dark:bg-[#0D261D]', 'shadow');
-        $('tab-admin-login').classList.remove('bg-white', 'dark:bg-[#0D261D]', 'shadow');
+        $('tab-service-key').classList.add('bg-white', 'dark:bg-[#0D231B]', 'shadow');
+        $('tab-admin-login').classList.remove('bg-white', 'dark:bg-[#0D231B]', 'shadow');
       });
 
       $('google-admin-btn').addEventListener('click', async () => {
         clearAuthError();
         if (window.location.protocol === 'file:') {
-          showAuthError('Google login requires http/https. Use Owner Email & Password or Service Role Key when opening directly from file://.');
+          showAuthError('Google OAuth requires http/https. Use Owner Email & Password when opening from file://.');
           return;
         }
         const { error } = await client.auth.signInWithOAuth({
           provider: 'google',
-          options: {
-            redirectTo: window.location.origin + window.location.pathname,
-            queryParams: { prompt: 'select_account', login_hint: OWNER_EMAIL },
-          },
+          options: { redirectTo: window.location.origin + window.location.pathname, queryParams: { login_hint: OWNER_EMAIL } },
         });
         if (error) showAuthError(error.message);
       });
@@ -619,34 +757,21 @@
         clearAuthError();
         const email = $('admin-email').value.trim();
         const password = $('admin-password').value;
-
         if (!isAuthorizedOwner(email)) {
-          showAuthError(`Access denied. Only owner (${OWNER_EMAIL}) can sign in to this database.`);
-          return;
+          return showAuthError(`Access denied. Only ${OWNER_EMAIL} can access this database.`);
         }
-
         try {
           const { data, error } = await client.auth.signInWithPassword({ email, password });
-          if (error) {
-            if (/invalid login credentials/i.test(error.message)) {
-              return showAuthError(
-                'Invalid login credentials. Note: Your Supabase website login password is NOT automatically a user inside this new database! Keep your password typed below and click "First Time? Register Owner Account" (or create idimadushanka1118@gmail.com in Supabase -> Authentication -> Users).'
-              );
-            }
-            return showAuthError(error.message);
-          }
-
+          if (error) return showAuthError(error.message);
           if (!isAuthorizedOwner(data.user?.email)) {
             await client.auth.signOut().catch(() => {});
-            return showAuthError(`Access denied for ${data.user?.email}. Only ${OWNER_EMAIL} is permitted.`);
+            return showAuthError('Access denied.');
           }
-
           isServiceMode = false;
-          setConnectedUI(`Owner: ${data.user.email}`);
+          setConnectedUI(data.user.email);
           await loadDatabase();
-        } catch (err) {
-          showAuthError('Cannot reach Supabase server. Check the red status banner above.');
-          checkServerHealth();
+        } catch {
+          showAuthError('Could not connect to Supabase.');
         }
       });
 
@@ -654,85 +779,49 @@
         clearAuthError();
         const email = $('admin-email').value.trim();
         const password = $('admin-password').value;
-
-        if (!isAuthorizedOwner(email)) {
-          showAuthError(`Only the owner email (${OWNER_EMAIL}) is allowed to register here.`);
-          return;
-        }
-        if (!password || password.length < 6) {
-          showAuthError('Enter a password (at least 6 characters) above, then click Register Owner Account.');
-          return;
-        }
-
-        try {
-          const { data, error } = await client.auth.signUp({
-            email,
-            password,
-            options: { data: { name: 'MoneyMate Owner' } },
-          });
-          if (error) return showAuthError(error.message);
-          if (data.session?.user) {
-            isServiceMode = false;
-            setConnectedUI(`Owner: ${data.session.user.email}`);
-            await loadDatabase();
-          } else {
-            showAuthError('Owner account created! Check your Gmail inbox to confirm your email (or sign in after confirming).');
-          }
-        } catch (err) {
-          showAuthError('Cannot reach Supabase server.');
+        if (!isAuthorizedOwner(email)) return showAuthError(`Only ${OWNER_EMAIL} allowed.`);
+        if (!password || password.length < 6) return showAuthError('Enter at least a 6-character password first.');
+        const { data, error } = await client.auth.signUp({ email, password, options: { data: { name: 'MoneyMate Owner' } } });
+        if (error) return showAuthError(error.message);
+        if (data.session?.user) {
+          setConnectedUI(data.session.user.email);
+          await loadDatabase();
+        } else {
+          showAuthError('Account created! Confirm your Gmail link, then click Unlock Owner Dashboard.');
         }
       });
 
       $('panel-service-key').addEventListener('submit', async e => {
         e.preventDefault();
         clearAuthError();
-        const url = $('svc-url').value.trim().replace(/\/+$/, '');
-        const key = $('svc-key').value.trim();
-        if (!url || !key) return;
-        try {
-          client = window.supabase.createClient(url, key, {
-            auth: { persistSession: false, autoRefreshToken: false },
-          });
-          isServiceMode = true;
-          $('project-url-label').textContent = url;
-          setConnectedUI('Owner Service Key');
-          await loadDatabase();
-        } catch (err) {
-          showAuthError(err.message || 'Connection failed');
-        }
+        client = window.supabase.createClient($('svc-url').value.trim(), $('svc-key').value.trim(), {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        isServiceMode = true;
+        setConnectedUI('Owner Service Key');
+        await loadDatabase();
       });
 
       $('signout-btn').addEventListener('click', async () => {
-        if (!isServiceMode && client) {
-          await client.auth.signOut().catch(() => {});
-        }
+        if (!isServiceMode && client) await client.auth.signOut().catch(() => {});
         isServiceMode = false;
         initAnonClient();
         setDisconnectedUI();
       });
 
       $('refresh-btn').addEventListener('click', loadDatabase);
-
-      document.querySelectorAll('.view-tab').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const target = btn.getAttribute('data-view-tab');
-          document.querySelectorAll('.view-tab').forEach(b => {
-            b.className =
-              b === btn
-                ? 'view-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0F6B4F] text-white'
-                : 'view-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#F4F8F5] dark:bg-[#071C16] text-[#5B6F67] dark:text-emerald-200';
-          });
-          $('tab-panel-users').classList.toggle('hidden', target !== 'users');
-          $('tab-panel-logs').classList.toggle('hidden', target !== 'logs');
-          $('tab-panel-setup').classList.toggle('hidden', target !== 'setup');
-        });
+      $('stat-range').addEventListener('change', renderAll);
+      $('bar-range').addEventListener('change', renderAll);
+      $('search-input').addEventListener('input', renderUsersTable);
+      $('provider-filter').addEventListener('change', renderUsersTable);
+      $('quick-search').addEventListener('input', e => {
+        $('search-input').value = e.target.value;
+        if (e.target.value.trim() && currentView !== 'users') window.switchNav('users');
+        renderUsersTable();
       });
-
-      $('search-input').addEventListener('input', renderAll);
-      $('provider-filter').addEventListener('change', renderAll);
       $('modal-close').addEventListener('click', () => $('user-modal').classList.add('hidden'));
 
-      $('export-csv-btn').addEventListener('click', () => {
+      function exportCsv() {
         const headers = ['ID', 'Name', 'Email', 'Provider', 'Platform', 'Version', 'Currency', 'Logins', 'Last Login', 'Created At'];
         const rows = allUsers.map(u => [
           u.id,
@@ -752,14 +841,9 @@
         a.href = URL.createObjectURL(blob);
         a.download = `MoneyMate-Users-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
-      });
-
-      function formatTime(iso) {
-        if (!iso) return '—';
-        const d = new Date(iso);
-        if (isNaN(d.getTime())) return iso;
-        return d.toLocaleString();
       }
+      $('export-csv-btn').addEventListener('click', exportCsv);
+      $('export-csv-sidebar').addEventListener('click', exportCsv);
 
       async function loadDatabase() {
         $('data-warning').classList.add('hidden');
@@ -770,7 +854,7 @@
             .order('last_login_at', { ascending: false, nullsFirst: false });
 
           if (pErr) {
-            $('data-warning').textContent = `Could not query user_profiles: ${pErr.message}. Run detabasss/database-setup.sql in Supabase SQL Editor.`;
+            $('data-warning').textContent = `Could not query user_profiles: ${pErr.message}`;
             $('data-warning').classList.remove('hidden');
             allUsers = [];
           } else {
@@ -781,20 +865,9 @@
             .from('user_login_logs')
             .select('*')
             .order('logged_in_at', { ascending: false })
-            .limit(200);
+            .limit(300);
 
-          if (!lErr && logs) {
-            allLogs = logs;
-          } else {
-            allLogs = [];
-          }
-
-          if (!pErr && !isServiceMode && allUsers.length <= 1) {
-            $('data-warning').innerHTML =
-              'Only your own profile (or 0 profiles) is visible. If other users already signed in, run <code class="font-mono">detabasss/database-setup.sql</code> in Supabase SQL Editor to backfill all users from <code class="font-mono">auth.users</code>.';
-            $('data-warning').classList.remove('hidden');
-          }
-
+          allLogs = !lErr && logs ? logs : [];
           renderAll();
         } catch (err) {
           $('data-warning').textContent = err.message || 'Database error';
@@ -803,10 +876,252 @@
       }
 
       function renderAll() {
+        // 1. Real KPIs
+        const totalUsers = allUsers.length;
+        const googleCount = allUsers.filter(u => (u.auth_provider || '').toLowerCase() === 'google').length;
+        const emailCount = Math.max(0, totalUsers - googleCount);
+        const totalLoginsSum = Math.max(
+          allLogs.length,
+          allUsers.reduce((s, u) => s + (Number(u.login_count) || 1), 0)
+        );
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const loginsToday =
+          allLogs.filter(l => (l.logged_in_at || '').startsWith(todayStr)).length ||
+          allUsers.filter(u => (u.last_login_at || '').startsWith(todayStr)).length;
+
+        const mobileCount = allUsers.filter(u => /android|ios|iphone|ipad/i.test(u.device_platform || '')).length;
+        const desktopCount = Math.max(0, totalUsers - mobileCount);
+
+        $('sidebar-user-badge').textContent = totalUsers;
+        $('sidebar-log-badge').textContent = allLogs.length;
+        if (loginsToday > 0) $('bell-dot').classList.remove('hidden');
+
+        $('kpi-total-users').textContent = totalUsers.toLocaleString();
+        $('kpi1-pill').textContent = totalUsers > 0 ? `${Math.round((googleCount / totalUsers) * 100)}% Google` : '0 Users';
+
+        $('kpi-total-logins').textContent = totalLoginsSum.toLocaleString();
+        $('kpi2-pill').textContent = `+${loginsToday} Today`;
+
+        $('kpi-google-users').textContent = googleCount.toLocaleString();
+        $('kpi-email-sub').innerHTML = `${emailCount} Email<br/>Accounts`;
+        $('kpi3-pill').textContent = totalUsers > 0 ? `${Math.round((googleCount / totalUsers) * 100)}%` : '0%';
+
+        $('kpi-mobile-users').textContent = mobileCount.toLocaleString();
+        $('kpi-desktop-sub').innerHTML = `${desktopCount} Desktop<br/>/ Other`;
+        $('kpi4-pill').textContent = totalUsers > 0 ? `${Math.round((mobileCount / totalUsers) * 100)}%` : '0%';
+
+        renderPieChart();
+        renderBarChart();
+        renderPlatformBubbles();
+        renderOverviewUsers();
+        renderUsersTable();
+        renderLogsList();
+      }
+
+      function renderPieChart() {
+        const range = $('stat-range').value;
+        const now = Date.now();
+        const filtered = allUsers.filter(u => {
+          if (range === 'all') return true;
+          const t = new Date(u.last_login_at || u.created_at || 0).getTime();
+          if (range === 'today') return new Date(u.last_login_at || u.created_at || 0).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+          return now - t <= 30 * 86400000;
+        });
+
+        const gVal = filtered.filter(u => (u.auth_provider || '').toLowerCase() === 'google').length;
+        const eVal = filtered.filter(u => (u.auth_provider || '').toLowerCase() !== 'google').length;
+        const mVal = filtered.filter(u => /android|ios|iphone|ipad/i.test(u.device_platform || '')).length;
+
+        const segments = [
+          { label: 'Google Sign-In', count: gVal, color: '#064328', badgeBg: '#59CE2E', badgeText: '#052918' },
+          { label: 'Email & Password', count: eVal, color: '#0B663E', badgeBg: '#14A44D', badgeText: '#FFFFFF' },
+          { label: 'Mobile / APK Active', count: mVal, color: '#14A44D', badgeBg: '#064328', badgeText: '#FFFFFF' },
+        ];
+
+        const svg = $('pie-chart-svg');
+        const total = Math.max(1, gVal + eVal + mVal);
+        const cx = 100, cy = 100, r = 84;
+        let angle = -Math.PI / 2;
+        let paths = '';
+
+        if (filtered.length === 0) {
+          paths = `<circle cx="100" cy="100" r="84" fill="#064328" opacity="0.25" />`;
+        } else {
+          segments.forEach(seg => {
+            if (seg.count <= 0) return;
+            const slice = (seg.count / total) * Math.PI * 2;
+            if (slice >= Math.PI * 1.999) {
+              paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${seg.color}" stroke="#EAF3ED" stroke-width="2" />`;
+            } else {
+              const x1 = cx + r * Math.cos(angle);
+              const y1 = cy + r * Math.sin(angle);
+              const x2 = cx + r * Math.cos(angle + slice);
+              const y2 = cy + r * Math.sin(angle + slice);
+              const largeArc = slice > Math.PI ? 1 : 0;
+              paths += `<path d="M${cx},${cy} L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 ${largeArc},1 ${x2.toFixed(2)},${y2.toFixed(2)} Z" fill="${seg.color}" stroke="#EAF3ED" stroke-width="2" />`;
+            }
+            angle += slice;
+          });
+        }
+        svg.innerHTML = paths;
+
+        $('pie-legend-rows').innerHTML = segments
+          .map(seg => {
+            const pct = filtered.length > 0 ? Math.round((seg.count / Math.max(1, filtered.length)) * 100) : 0;
+            return `
+              <div class="flex items-center justify-between">
+                <span class="flex items-center gap-2 font-semibold text-gray-700 dark:text-emerald-100">
+                  <span class="w-2.5 h-2.5 rounded-full" style="background:${seg.color}"></span>
+                  ${seg.label}
+                </span>
+                <div class="flex items-center gap-2.5">
+                  <span class="font-mono-num font-bold">${seg.count}</span>
+                  <span class="font-mono-num text-[10px] font-extrabold px-2 py-0.5 rounded-full" style="background:${seg.badgeBg};color:${seg.badgeText}">
+                    ${pct}%
+                  </span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      function renderBarChart() {
+        const mode = $('bar-range').value;
+        const buckets = [];
+        const now = new Date();
+
+        if (mode === '7d') {
+          for (let i = 6; i >= 0; i--) {
+            const d = new Date(now);
+            d.setDate(now.getDate() - i);
+            const key = d.toISOString().slice(0, 10);
+            buckets.push({
+              label: d.toLocaleDateString('en-US', { weekday: 'short' }),
+              signups: allUsers.filter(u => (u.created_at || '').startsWith(key)).length,
+              logins: allLogs.filter(l => (l.logged_in_at || '').startsWith(key)).length || allUsers.filter(u => (u.last_login_at || '').startsWith(key)).length,
+            });
+          }
+        } else {
+          for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            buckets.push({
+              label: d.toLocaleDateString('en-US', { month: 'short' }),
+              signups: allUsers.filter(u => (u.created_at || '').startsWith(key)).length,
+              logins: allLogs.filter(l => (l.logged_in_at || '').startsWith(key)).length || allUsers.filter(u => (u.last_login_at || '').startsWith(key)).length,
+            });
+          }
+        }
+
+        const maxVal = Math.max(1, ...buckets.flatMap(b => [b.signups, b.logins]));
+        $('capsule-bar-chart').innerHTML = buckets
+          .map(b => {
+            const h1 = b.signups > 0 ? Math.max(14, Math.round((b.signups / maxVal) * 100)) : 6;
+            const h2 = b.logins > 0 ? Math.max(14, Math.round((b.logins / maxVal) * 100)) : 6;
+            return `
+              <div class="flex-1 flex flex-col items-center gap-2 h-full justify-end group relative">
+                <div class="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-2 bg-[#04140D] text-white text-[10px] font-mono-num px-2 py-1 rounded-lg whitespace-nowrap shadow">
+                  ${b.label}: ${b.signups} new · ${b.logins} logins
+                </div>
+                <div class="flex items-end gap-1.5 h-36">
+                  <div class="w-4 sm:w-5 rounded-full bg-[#14A44D] transition-all duration-500" style="height:${h1}%"></div>
+                  <div class="w-4 sm:w-5 rounded-full bg-[#064328] transition-all duration-500" style="height:${h2}%"></div>
+                </div>
+                <span class="text-[11px] font-medium text-gray-500 dark:text-emerald-200/70">${b.label}</span>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      function renderPlatformBubbles() {
+        const total = Math.max(1, allUsers.length);
+        const androidApk = allUsers.filter(u => /android apk/i.test(u.device_platform || '')).length;
+        const mobileWeb = allUsers.filter(u => /android browser|ios|iphone|ipad/i.test(u.device_platform || '')).length;
+        const desktopWeb = allUsers.filter(u => /windows|mac|linux|web/i.test(u.device_platform || '')).length;
+        const syncedOther = Math.max(0, allUsers.length - androidApk - mobileWeb - desktopWeb);
+
+        const rows = [
+          { name: 'Android APK', count: androidApk, pct: Math.round((androidApk / total) * 100), icon: '📱', bar: '#064328' },
+          { name: 'Mobile Web', count: mobileWeb, pct: Math.round((mobileWeb / total) * 100), icon: '🌐', bar: '#14A44D' },
+          { name: 'Desktop Web', count: desktopWeb, pct: Math.round((desktopWeb / total) * 100), icon: '💻', bar: '#0B663E' },
+          { name: 'Synced Profile', count: syncedOther, pct: Math.round((syncedOther / total) * 100), icon: '☁️', bar: '#59CE2E' },
+        ];
+
+        const top3 = [...rows].sort((a, b) => b.count - a.count);
+        const p0 = allUsers.length ? top3[0].pct : 0;
+        const p1 = allUsers.length ? top3[1].pct : 0;
+        const p2 = allUsers.length ? top3[2].pct : 0;
+
+        $('bubble-cluster').innerHTML = `
+          <div class="w-24 h-24 rounded-full bg-[#064328] text-white flex flex-col items-center justify-center shadow-md absolute left-1 top-6 z-10 border-2 border-white dark:border-[#0D231B]">
+            <span class="font-mono-num text-lg font-extrabold">${p0}%</span>
+            <span class="text-[9px] text-emerald-200 truncate max-w-[74px]">${top3[0].name}</span>
+          </div>
+          <div class="w-20 h-20 rounded-full bg-[#0B663E] text-white flex flex-col items-center justify-center shadow-md absolute right-2 bottom-4 z-20 border-2 border-white dark:border-[#0D231B]">
+            <span class="font-mono-num text-sm font-extrabold">${p1}%</span>
+            <span class="text-[8px] text-emerald-100 truncate max-w-[60px]">${top3[1].name}</span>
+          </div>
+          <div class="w-14 h-14 rounded-full bg-[#14A44D] text-white flex items-center justify-center shadow-md absolute right-5 top-3 z-20 border-2 border-white dark:border-[#0D231B]">
+            <span class="font-mono-num text-xs font-extrabold">${p2}%</span>
+          </div>
+        `;
+
+        $('platform-bars').innerHTML = rows
+          .map(
+            r => `
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-semibold flex items-center gap-1.5"><span>${r.icon}</span> ${r.name}</span>
+                <span class="font-mono-num text-gray-500 dark:text-emerald-200/75 font-bold">${r.count} (${allUsers.length ? r.pct : 0}%)</span>
+              </div>
+              <div class="h-2 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500" style="width:${allUsers.length ? Math.max(4, r.pct) : 0}%;background:${r.bar}"></div>
+              </div>
+            </div>
+          `
+          )
+          .join('');
+      }
+
+      function renderOverviewUsers() {
+        const container = $('overview-users-list');
+        if (allUsers.length === 0) {
+          container.innerHTML = `<div class="col-span-full text-xs text-gray-500 py-4 text-center">No user profiles synced yet. Users appear here automatically when they sign in with Google or Email in MoneyMate.</div>`;
+          return;
+        }
+        container.innerHTML = '';
+        allUsers.slice(0, 6).forEach(u => {
+          const initial = (u.name || u.email || 'U')[0].toUpperCase();
+          const isGoogle = (u.auth_provider || '').toLowerCase() === 'google';
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-2xl bg-[#F6F8F6] dark:bg-[#071510] border border-gray-100 dark:border-emerald-800/40 flex items-center justify-between gap-3 cursor-pointer hover:border-[#064328] transition';
+          card.innerHTML = `
+            <div class="flex items-center gap-3 min-w-0">
+              ${
+                u.profile_image
+                  ? `<img src="${u.profile_image}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0" />`
+                  : `<div class="w-10 h-10 rounded-full bg-[#064328] text-white flex items-center justify-center font-bold text-xs shrink-0">${escapeHtml(initial)}</div>`
+              }
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate">${escapeHtml(u.name || 'User')}</div>
+                <div class="text-[11px] text-gray-500 dark:text-emerald-200/70 truncate">${escapeHtml(u.email || '')}</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${
+              isGoogle ? 'bg-[#59CE2E]/25 text-[#064328] dark:text-emerald-200' : 'bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-emerald-100'
+            }">${isGoogle ? 'Google' : 'Email'}</span>
+          `;
+          card.addEventListener('click', () => openUserModal(u));
+          container.appendChild(card);
+        });
+      }
+
+      function renderUsersTable() {
         const q = $('search-input').value.trim().toLowerCase();
         const pf = $('provider-filter').value;
-
-        const filteredUsers = allUsers.filter(u => {
+        const filtered = allUsers.filter(u => {
           const prov = (u.auth_provider || 'email').toLowerCase();
           if (pf !== 'all' && prov !== pf) return false;
           if (!q) return true;
@@ -817,105 +1132,69 @@
           );
         });
 
-        $('kpi-total-users').textContent = allUsers.length;
-        const gCount = allUsers.filter(u => (u.auth_provider || '').toLowerCase() === 'google').length;
-        $('kpi-google-users').textContent = gCount;
-        $('kpi-email-users').textContent = `${allUsers.length - gCount} Email/Password users`;
-
-        const todayPrefix = new Date().toISOString().slice(0, 10);
-        const todayLogs = allLogs.filter(l => (l.logged_in_at || '').startsWith(todayPrefix)).length;
-        $('kpi-logins-today').textContent = todayLogs;
-        $('kpi-total-logs').textContent = `${allLogs.length} total login events`;
-
-        const mobileCount = allUsers.filter(u =>
-          /android|ios|iphone|ipad/i.test(u.device_platform || '')
-        ).length;
-        $('kpi-mobile-users').textContent = mobileCount;
-        $('kpi-desktop-users').textContent = `${Math.max(0, allUsers.length - mobileCount)} Desktop / Other`;
-
         const tbody = $('users-tbody');
         tbody.innerHTML = '';
-        $('users-empty').classList.toggle('hidden', filteredUsers.length > 0);
+        $('users-empty').classList.toggle('hidden', filtered.length > 0);
 
-        filteredUsers.forEach(u => {
+        filtered.forEach(u => {
           const tr = document.createElement('tr');
-          tr.className = 'hover:bg-[#F4F8F5]/80 dark:hover:bg-white/[0.03] transition-colors';
+          tr.className = 'hover:bg-gray-50 dark:hover:bg-white/[0.03] transition';
           const isGoogle = (u.auth_provider || '').toLowerCase() === 'google';
           const initial = (u.name || u.email || 'U')[0].toUpperCase();
-
           tr.innerHTML = `
             <td class="py-3.5 px-5">
               <div class="flex items-center gap-3">
                 ${
                   u.profile_image
-                    ? `<img src="${u.profile_image}" alt="" class="w-9 h-9 rounded-xl object-cover border border-emerald-500/20" />`
-                    : `<div class="w-9 h-9 rounded-xl bg-[#E8F6EF] dark:bg-emerald-900/60 text-[#0F6B4F] dark:text-emerald-200 flex items-center justify-center font-bold text-xs">${initial}</div>`
+                    ? `<img src="${u.profile_image}" alt="" class="w-9 h-9 rounded-full object-cover" />`
+                    : `<div class="w-9 h-9 rounded-full bg-[#064328] text-white flex items-center justify-center font-bold text-xs">${escapeHtml(initial)}</div>`
                 }
                 <div>
-                  <div class="font-bold text-[#0C211A] dark:text-white">${escapeHtml(u.name || 'User')}</div>
-                  <div class="text-xs text-[#5B6F67] dark:text-emerald-200/75">${escapeHtml(u.email || '')}</div>
+                  <div class="font-bold">${escapeHtml(u.name || 'User')}</div>
+                  <div class="text-xs text-gray-500 dark:text-emerald-200/70">${escapeHtml(u.email || '')}</div>
                 </div>
               </div>
             </td>
             <td class="py-3.5 px-4">
-              <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                isGoogle
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200'
-                  : 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'
-              }">
-                ${isGoogle ? 'Google Verified' : 'Email / Password'}
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${isGoogle ? 'bg-[#59CE2E]/25 text-[#064328] dark:text-emerald-200' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200'}">
+                ${isGoogle ? 'Google' : 'Email'}
               </span>
             </td>
-            <td class="py-3.5 px-4 text-xs">
-              <div class="font-semibold">${escapeHtml(u.device_platform || 'Web / Synced')}</div>
-              <div class="text-[11px] text-[#5B6F67] dark:text-emerald-200/65 font-mono-num">${escapeHtml(u.app_version ? 'v' + u.app_version : '—')}</div>
-            </td>
+            <td class="py-3.5 px-4 text-xs">${escapeHtml(u.device_platform || 'Web / Synced')}</td>
             <td class="py-3.5 px-4 text-xs font-mono-num">${formatTime(u.last_login_at || u.updated_at)}</td>
             <td class="py-3.5 px-4 font-mono-num font-bold">${u.login_count || 1}</td>
             <td class="py-3.5 px-4 font-mono-num text-xs font-bold">${escapeHtml(u.currency || 'LKR')}</td>
             <td class="py-3.5 px-5 text-right">
-              <button type="button" class="open-detail px-3 py-1.5 rounded-xl bg-[#E8F6EF] dark:bg-emerald-900/50 text-[#0F6B4F] dark:text-emerald-200 text-xs font-bold hover:opacity-85">
-                View
-              </button>
+              <button type="button" class="open-detail px-3 py-1.5 rounded-full bg-[#E8F6EF] dark:bg-emerald-900/50 text-[#064328] dark:text-emerald-200 text-xs font-bold">View</button>
             </td>
           `;
           tr.querySelector('.open-detail').addEventListener('click', () => openUserModal(u));
           tbody.appendChild(tr);
         });
+      }
 
-        const filteredLogs = allLogs.filter(l => {
-          const prov = (l.auth_provider || 'email').toLowerCase();
-          if (pf !== 'all' && prov !== pf) return false;
-          if (!q) return true;
-          return (
-            (l.name || '').toLowerCase().includes(q) ||
-            (l.email || '').toLowerCase().includes(q) ||
-            (l.device_platform || '').toLowerCase().includes(q)
-          );
-        });
-
-        const logsList = $('logs-list');
-        logsList.innerHTML = '';
-        $('logs-empty').classList.toggle('hidden', filteredLogs.length > 0);
-
-        filteredLogs.forEach(log => {
+      function renderLogsList() {
+        const list = $('logs-list');
+        list.innerHTML = '';
+        $('logs-empty').classList.toggle('hidden', allLogs.length > 0);
+        allLogs.forEach(log => {
           const div = document.createElement('div');
-          div.className = 'p-3.5 rounded-2xl bg-[#F4F8F5] dark:bg-[#071C16] border border-[#DCE7E1] dark:border-emerald-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
+          div.className = 'p-3.5 rounded-2xl bg-[#F6F8F6] dark:bg-[#071510] border border-gray-100 dark:border-emerald-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2';
           div.innerHTML = `
             <div class="flex items-center gap-3">
-              <div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-[#16A36A] flex items-center justify-center font-bold text-xs">
+              <div class="w-9 h-9 rounded-full bg-[#064328] text-white flex items-center justify-center font-bold text-xs">
                 ${escapeHtml((log.name || log.email || 'U')[0].toUpperCase())}
               </div>
               <div>
-                <div class="text-xs font-bold">${escapeHtml(log.name || 'User')} <span class="font-normal text-[#5B6F67] dark:text-emerald-200/70">(${escapeHtml(log.email)})</span></div>
-                <div class="text-[11px] text-[#5B6F67] dark:text-emerald-200/70">
+                <div class="text-xs font-bold">${escapeHtml(log.name || 'User')} <span class="font-normal text-gray-500">(${escapeHtml(log.email)})</span></div>
+                <div class="text-[11px] text-gray-500 dark:text-emerald-200/70">
                   Signed in via <strong>${escapeHtml(log.auth_provider || 'google')}</strong> • ${escapeHtml(log.device_platform || 'Unknown')} ${log.app_version ? '• v' + escapeHtml(log.app_version) : ''}
                 </div>
               </div>
             </div>
-            <div class="font-mono-num text-[11px] text-[#5B6F67] dark:text-emerald-200/75">${formatTime(log.logged_in_at)}</div>
+            <div class="font-mono-num text-[11px] text-gray-500 dark:text-emerald-200/75">${formatTime(log.logged_in_at)}</div>
           `;
-          logsList.appendChild(div);
+          list.appendChild(div);
         });
       }
 
@@ -926,38 +1205,28 @@
           : escapeHtml((u.name || u.email || 'U')[0].toUpperCase());
         $('modal-name').textContent = u.name || 'User';
         $('modal-email').textContent = u.email || '';
-
         $('modal-meta').innerHTML = `
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16]"><strong>Provider:</strong> ${escapeHtml(u.auth_provider || 'email')}</div>
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16]"><strong>Platform:</strong> ${escapeHtml(u.device_platform || '—')}</div>
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16]"><strong>Currency:</strong> ${escapeHtml(u.currency || 'LKR')}</div>
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16]"><strong>Login Count:</strong> ${u.login_count || 1}</div>
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16] col-span-2"><strong>User ID:</strong> <span class="font-mono-num">${escapeHtml(u.id)}</span></div>
-          <div class="p-3 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16] col-span-2"><strong>Joined:</strong> ${formatTime(u.created_at)}</div>
+          <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#071510]"><strong>Provider:</strong> ${escapeHtml(u.auth_provider || 'email')}</div>
+          <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#071510]"><strong>Platform:</strong> ${escapeHtml(u.device_platform || '—')}</div>
+          <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#071510]"><strong>Currency:</strong> ${escapeHtml(u.currency || 'LKR')}</div>
+          <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#071510]"><strong>Logins:</strong> ${u.login_count || 1}</div>
+          <div class="p-3 rounded-2xl bg-gray-50 dark:bg-[#071510] col-span-2"><strong>Joined:</strong> ${formatTime(u.created_at)}</div>
         `;
-
         const userLogs = allLogs.filter(l => l.user_id === u.id);
         $('modal-logs').innerHTML = userLogs.length
-          ? userLogs
-              .map(
-                l => `
-              <div class="p-2.5 rounded-xl bg-[#F4F8F5] dark:bg-[#071C16] flex items-center justify-between">
-                <span>${escapeHtml(l.auth_provider)} • ${escapeHtml(l.device_platform || 'Device')}</span>
-                <span class="font-mono-num text-[#5B6F67] dark:text-emerald-200/75">${formatTime(l.logged_in_at)}</span>
-              </div>`
-              )
-              .join('')
-          : '<div class="text-[#5B6F67] dark:text-emerald-200/70">No detailed login events recorded for this user yet.</div>';
-
+          ? userLogs.map(l => `<div class="p-2.5 rounded-xl bg-gray-50 dark:bg-[#071510] flex justify-between"><span>${escapeHtml(l.auth_provider)} • ${escapeHtml(l.device_platform || 'Device')}</span><span class="font-mono-num">${formatTime(l.logged_in_at)}</span></div>`).join('')
+          : '<div class="text-gray-500">No login activity entries yet.</div>';
         $('user-modal').classList.remove('hidden');
       }
 
+      function formatTime(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        return isNaN(d.getTime()) ? iso : d.toLocaleString();
+      }
+
       function escapeHtml(str) {
-        return String(str || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
 
       initAnonClient();
@@ -966,10 +1235,10 @@
         if (data.session?.user) {
           if (!isAuthorizedOwner(data.session.user.email)) {
             await client.auth.signOut().catch(() => {});
-            showAuthError(`Access denied. Only ${OWNER_EMAIL} can access this database.`);
+            showAuthError(`Access denied. Only ${OWNER_EMAIL} allowed.`);
             return;
           }
-          setConnectedUI(`Owner: ${data.session.user.email}`);
+          setConnectedUI(data.session.user.email);
           loadDatabase();
         }
       });
