@@ -1,7 +1,7 @@
 -- ============================================================================
 -- MoneyMate Complete Database Setup (All Sync Tables + Owner Admin Viewer)
 -- Run this ONCE in Supabase Dashboard -> SQL Editor -> New Query
--- Project: https://hgnagyomqdbbwwgxxdii.supabase.co
+-- Project: https://czmrqkftvlkwbepdihmf.supabase.co
 -- ============================================================================
 
 -- 1. User Profiles & Settings (includes login metadata)

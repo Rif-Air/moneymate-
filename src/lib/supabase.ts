@@ -2,8 +2,8 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const STORAGE_URL_KEY = 'mm_cloud_supabase_url';
 const STORAGE_ANON_KEY = 'mm_cloud_supabase_anon';
-const DEFAULT_PUBLIC_URL = 'https://hgnagyomqdbbwwgxxdii.supabase.co';
-const DEFAULT_PUBLIC_ANON = 'sb_publishable_XSyLcwdHrFrNLuX4a9aaFQ_frOUieUy';
+const DEFAULT_PUBLIC_URL = 'https://czmrqkftvlkwbepdihmf.supabase.co';
+const DEFAULT_PUBLIC_ANON = 'sb_publishable_wV5iDAEC4pJIGtSaCxc2cQ_9modkw1D';
 
 /**
  * Returns configured Supabase URL and public publishable/anon key from build env vars,
@@ -14,24 +14,14 @@ export function getSupabaseConfig(): { url: string; anonKey: string } | null {
   const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-  if (
-    envUrl &&
-    envKey &&
-    envUrl.startsWith('http') &&
-    !envUrl.includes('czmrqkftvlkwbepdihmf')
-  ) {
+  if (envUrl && envKey && envUrl.startsWith('http')) {
     return { url: envUrl.trim(), anonKey: envKey.trim() };
   }
 
   const localUrl = localStorage.getItem(STORAGE_URL_KEY);
   const localKey = localStorage.getItem(STORAGE_ANON_KEY);
 
-  if (
-    localUrl &&
-    localKey &&
-    localUrl.startsWith('http') &&
-    !localUrl.includes('czmrqkftvlkwbepdihmf')
-  ) {
+  if (localUrl && localKey && localUrl.startsWith('http')) {
     return { url: localUrl.trim(), anonKey: localKey.trim() };
   }
 

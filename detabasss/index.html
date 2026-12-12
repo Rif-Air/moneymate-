@@ -60,7 +60,7 @@
               </span>
             </div>
             <div class="text-[11px] text-emerald-200/75 font-mono-num" id="project-url-label">
-              https://hgnagyomqdbbwwgxxdii.supabase.co
+              https://czmrqkftvlkwbepdihmf.supabase.co
             </div>
           </div>
         </div>
@@ -251,7 +251,7 @@
               <input
                 id="svc-url"
                 type="url"
-                value="https://hgnagyomqdbbwwgxxdii.supabase.co"
+                value="https://czmrqkftvlkwbepdihmf.supabase.co"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE7E1] dark:border-emerald-800 bg-[#F4F8F5] dark:bg-[#071C16] text-xs font-mono outline-none focus:border-[#16A36A]"
               />
             </div>
@@ -448,15 +448,15 @@
 
     <script>
       const OWNER_EMAIL = 'idimadushanka1118@gmail.com';
-      const DEFAULT_URL = 'https://hgnagyomqdbbwwgxxdii.supabase.co';
-      const DEFAULT_ANON = 'sb_publishable_XSyLcwdHrFrNLuX4a9aaFQ_frOUieUy';
+      const DEFAULT_URL = 'https://czmrqkftvlkwbepdihmf.supabase.co';
+      const DEFAULT_ANON = 'sb_publishable_wV5iDAEC4pJIGtSaCxc2cQ_9modkw1D';
 
       const STORAGE_CFG_URL = 'mm_db_custom_url';
       const STORAGE_CFG_ANON = 'mm_db_custom_anon';
 
       function getActiveConfig() {
         const savedUrl = localStorage.getItem(STORAGE_CFG_URL);
-        if (savedUrl && savedUrl.includes('czmrqkftvlkwbepdihmf')) {
+        if (savedUrl && savedUrl.includes('hgnagyomqdbbwwgxxdii')) {
           localStorage.removeItem(STORAGE_CFG_URL);
           localStorage.removeItem(STORAGE_CFG_ANON);
         }
@@ -482,6 +482,10 @@
 
       function initAnonClient() {
         const cfg = getActiveConfig();
+        if (localStorage.getItem('mm_db_active_project') !== cfg.url) {
+          localStorage.removeItem('moneymate-admin-db-auth');
+          localStorage.setItem('mm_db_active_project', cfg.url);
+        }
         $('project-url-label').textContent = cfg.url;
         $('cfg-url').value = cfg.url;
         $('cfg-anon').value = cfg.anon;
