@@ -51,22 +51,23 @@ CREATE TABLE IF NOT EXISTS public.admin_users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- >>> IMPORTANT: REPLACE WITH YOUR OWN GOOGLE / ADMIN EMAIL BELOW <<<
+-- >>> OWNER ADMIN EMAIL (ONLY THIS ACCOUNT CAN VIEW ALL USERS) <<<
 INSERT INTO public.admin_users (email, role)
-VALUES ('YOUR_ADMIN_EMAIL@gmail.com', 'owner')
+VALUES ('idimadushanka1118@gmail.com', 'owner')
 ON CONFLICT (email) DO NOTHING;
 
--- 4. Helper function so RLS allows approved admins to view all users & login logs
+-- 4. Helper function so RLS allows ONLY the approved owner admin to view all users & login logs
 CREATE OR REPLACE FUNCTION public.is_moneymate_admin()
 RETURNS BOOLEAN
 LANGUAGE SQL
 SECURITY DEFINER
 STABLE
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.admin_users
-    WHERE LOWER(email) = LOWER(COALESCE(auth.jwt() ->> 'email', ''))
-  );
+  SELECT LOWER(COALESCE(auth.jwt() ->> 'email', '')) = 'idimadushanka1118@gmail.com'
+     AND EXISTS (
+       SELECT 1 FROM public.admin_users
+       WHERE LOWER(email) = 'idimadushanka1118@gmail.com'
+     );
 $$;
 
 -- 5. Enable Row Level Security & Policies

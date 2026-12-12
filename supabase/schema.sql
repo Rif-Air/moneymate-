@@ -154,17 +154,18 @@ CREATE INDEX IF NOT EXISTS idx_budgets_user ON public.budgets(user_id);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON public.savings_goals(user_id);
 CREATE INDEX IF NOT EXISTS idx_recurring_user ON public.recurring_transactions(user_id);
 
--- Helper: Checks if current signed-in user is in admin_users
+-- Helper: Checks if current signed-in user is the approved owner admin
 CREATE OR REPLACE FUNCTION public.is_moneymate_admin()
 RETURNS BOOLEAN
 LANGUAGE SQL
 SECURITY DEFINER
 STABLE
 AS $$
-  SELECT EXISTS (
-    SELECT 1 FROM public.admin_users
-    WHERE LOWER(email) = LOWER(COALESCE(auth.jwt() ->> 'email', ''))
-  );
+  SELECT LOWER(COALESCE(auth.jwt() ->> 'email', '')) = 'idimadushanka1118@gmail.com'
+     AND EXISTS (
+       SELECT 1 FROM public.admin_users
+       WHERE LOWER(email) = 'idimadushanka1118@gmail.com'
+     );
 $$;
 
 -- Enable Row Level Security (RLS) on ALL tables

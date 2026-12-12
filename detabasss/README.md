@@ -5,8 +5,8 @@ This standalone folder gives you an instant dashboard to view everyone who signs
 ## Quick Setup (1-Time in Supabase)
 
 1. Open your Supabase project (`https://supabase.com/dashboard`) → **SQL Editor → New Query**.
-2. Copy the contents of `detabasss/database-setup.sql`, replace `YOUR_ADMIN_EMAIL@gmail.com` with your own Google/admin email, and click **Run**.
-   - This creates `user_login_logs`, adds tracking columns to `user_profiles`, sets up automatic triggers on `auth.users`, and backfills all existing users immediately.
+2. Copy the contents of `detabasss/database-setup.sql` (already configured for `idimadushanka1118@gmail.com`) and click **Run**.
+   - This creates `user_login_logs`, locks admin reads strictly to `idimadushanka1118@gmail.com`, sets up automatic triggers on `auth.users`, and backfills all existing users immediately.
 3. In **Authentication → URL Configuration → Redirect URLs**, add:
    - `https://rif-air.github.io/moneymate-/`
    - `https://rif-air.github.io/moneymate-/**`
